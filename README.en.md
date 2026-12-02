@@ -129,10 +129,12 @@ python -B tools/compute_metrics.py --round R01        # metrics (none yet: the e
 
 ## Related projects
 
-- **Agentic SEO Toolkit**: an evidence-first platform for SEO, GEO and AI-visibility audits; this methodology is the
-  reference for its future AI-visibility domain.
-- **AI Search Diagnostic Lab**: a controlled research lab on how evidence is retrieved and used by AI search systems
-  (publication in preparation).
+- **[Agentic SEO Toolkit](https://github.com/seo-as-code/agentic-seo-toolkit)**: an evidence-first platform for SEO, GEO and AI-visibility audits; this methodology
+  is the reference for its future AI-visibility domain.
+- **[Glassbox AI Search](https://github.com/seo-as-code/glassbox-ai-search)** (formerly "AI Search Diagnostic Lab"): a controlled research lab on how evidence is
+  retrieved and used by AI search systems; the glass-box side.
+- **[GEO case study](https://github.com/seo-as-code/geo-ai-visibility-case-study)**: the first real-world application of this protocol (then called "GEO Gauntlet") to a
+  B2B SaaS, with 51 prompts on ChatGPT.
 
 ## Author and licence
 
