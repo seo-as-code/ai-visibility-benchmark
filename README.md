@@ -1,143 +1,145 @@
 # AI Visibility Benchmark
 
-**A reproducible, evidence-first methodology to measure how a brand appears in the answers of AI engines (ChatGPT and
-similar): whether it is mentioned, cited, recommended, and whether what the engine says about it is accurate.**
+**Una metodología reproducible y basada en evidencia para medir cómo aparece una marca en las respuestas de los motores
+de IA (ChatGPT y similares): si la mencionan, la citan, la recomiendan y si lo que dicen de ella es exacto.**
 
-> **Status: methodology and tooling complete and tested; shown here with a synthetic example.** The brand (`Client A`,
-> `client-a.example`), its competitors and the prompt catalogue are fictional. No real measurement data is published.
+> **Estado: metodología y herramientas completas y probadas; se muestran con un ejemplo sintético.** La marca
+> (`Client A`, `client-a.example`), sus competidores y el catálogo de prompts son ficticios. No se publica ningún dato
+> de medición real.
 >
-> *Leer en español: [README.es.md](README.es.md).*
+> *Read in English: [README.en.md](README.en.md).*
 
 ---
 
-## Why this project exists
+## Por qué existe este proyecto
 
-"AI visibility" or GEO (generative engine optimization) is often reported with vague scores: a percentage nobody can
-reproduce, a "share of voice" without a unit, or one screenshot of a chatbot answer presented as a trend. Engine answers
-are stochastic, depend on configuration (model, web search, memory) and change over time, so a serious measurement needs
-the same discipline as any experiment.
+La "visibilidad en IA" o GEO (generative engine optimization) suele presentarse con puntuaciones vagas: un porcentaje
+que nadie puede reproducir, un "share of voice" sin unidad o una captura de una respuesta presentada como tendencia. Las
+respuestas de los motores son estocásticas, dependen de la configuración (modelo, búsqueda web, memoria) y cambian con el
+tiempo, así que una medición seria necesita la misma disciplina que cualquier experimento.
 
-This project is that discipline turned into a working system:
+Este proyecto es esa disciplina convertida en un sistema que funciona:
 
-- **A protocol**, not a dashboard: how prompts are designed, how they are run, what counts as a valid run and what does
-  not.
-- **Raw answers are kept as evidence**, hashed, and never edited. Every number can be traced back to the exact answer it
-  comes from.
-- **Every metric declares its numerator, denominator and exclusions**. "Not assessed", "unclear" and "not applicable"
-  are never silently counted as "no".
-- **Mention ≠ citation ≠ recommendation ≠ accuracy.** They are measured separately, because a brand can be named without
-  being cited, cited without being recommended, or recommended with wrong information.
-- **No causal claims.** An AI answer is an observation; hypotheses about why it happened are labelled and require
-  validation.
+- **Un protocolo**, no un dashboard: cómo se diseñan los prompts, cómo se ejecutan, qué cuenta como ejecución válida y
+  qué no.
+- **Las respuestas originales se conservan como evidencia**, con hash, y nunca se editan. Cada cifra se puede trazar
+  hasta la respuesta exacta de la que sale.
+- **Cada métrica declara su numerador, su denominador y sus exclusiones.** "No evaluado", "dudoso" y "no aplica" nunca
+  se cuentan en silencio como "no".
+- **Mención ≠ cita ≠ recomendación ≠ exactitud.** Se miden por separado, porque una marca puede aparecer sin que se cite,
+  citarse sin que se recomiende o recomendarse con información errónea.
+- **Sin afirmaciones causales.** Una respuesta de IA es una observación; las hipótesis sobre por qué ocurrió se etiquetan
+  como tales y exigen validación.
 
-## What it measures
+## Qué mide
 
-| Metric | Question |
+| Métrica | Pregunta |
 |---|---|
-| Mention Rate | In how many valid answers is the brand named? |
-| Citation Rate | In how many is the brand's own domain cited as a source? |
-| Recommendation Rate | When the user asks for a recommendation, how often is the brand recommended? |
-| Target URL Coverage | Is the brand page that should answer the intent actually cited? |
-| Competitor Presence / Recommendation Rate | How often do declared competitors appear or get recommended? |
-| Official Source Rate (+ answers with visible sources) | Does the answer rely on official sources at all? |
-| Claim Accuracy Issue Rate | Of the verifiable claims checked against current sources, how many are wrong or partly wrong? |
-| Quality Q1–Q9 | Is the answer actually good for the user (correct channel, safe steps, current figures, sources, completeness)? |
+| Mention Rate | ¿En cuántas respuestas válidas se nombra a la marca? |
+| Citation Rate | ¿En cuántas se cita su propio dominio como fuente? |
+| Recommendation Rate | Cuando el usuario pide una recomendación, ¿con qué frecuencia se recomienda a la marca? |
+| Target URL Coverage | ¿Se cita la página de la marca que debería responder a esa intención? |
+| Competitor Presence / Recommendation Rate | ¿Con qué frecuencia aparecen o se recomiendan los competidores declarados? |
+| Official Source Rate (+ respuestas con fuentes visibles) | ¿La respuesta se apoya en fuentes oficiales? |
+| Claim Accuracy Issue Rate | De las afirmaciones comprobadas contra fuentes vigentes, ¿cuántas son erróneas o parcialmente erróneas? |
+| Calidad Q1–Q9 | ¿La respuesta es buena para el usuario (canal correcto, pasos seguros, cifras vigentes, fuentes, completitud)? |
 
-Every result is also classified into one of eight deterministic classes (`visibility_win`, `partial`, `citation_only`,
-`visibility_loss`, `unclear`, `not_assessed`, `needs_review`, `invalid_run`), segmented by intent, GEO pillar (entity,
-extractability, evidence, consensus) and branded vs non-branded prompts. Details:
-[`methodology/metric_definitions.en.md`](methodology/metric_definitions.en.md).
+Además, cada resultado se clasifica en una de ocho clases deterministas (`visibility_win`, `partial`, `citation_only`,
+`visibility_loss`, `unclear`, `not_assessed`, `needs_review`, `invalid_run`) y se segmenta por intención, pilar GEO
+(entidad, extractabilidad, evidencia, consenso) y prompts con o sin marca. Detalle:
+[`methodology/metric_definitions.md`](methodology/metric_definitions.md).
 
-## How it works
+## Cómo funciona
 
 ```mermaid
 flowchart LR
-    A["Decisions D1–D6<br/>scope · prompts · engine config<br/>competitors · target URLs · domains"] --> B["Versioned prompt catalogue<br/>(approved, frozen per round)"]
-    B --> C["Manual execution<br/>one new temporary chat per prompt<br/>frozen engine configuration"]
-    C --> D["Raw answer stored<br/>unmodified + sha256"]
-    D --> E["Extraction<br/>60-column data dictionary<br/>append-only history"]
-    E --> F["Validator<br/>cross-field rules · duplicates<br/>primary run · quality gate"]
-    F --> G["Metrics<br/>n/N with explicit exclusions"]
-    F --> H["Claim verification<br/>against current sources"]
-    F --> I["Quality review Q1–Q9"]
-    G --> J["Diagnosis<br/>observation → evidence → hypothesis<br/>→ validation → recommendation"]
+    A["Decisiones D1–D6<br/>alcance · prompts · configuración del motor<br/>competidores · URLs objetivo · dominios"] --> B["Catálogo de prompts versionado<br/>(aprobado y congelado por ronda)"]
+    B --> C["Ejecución manual<br/>un chat temporal nuevo por prompt<br/>configuración del motor congelada"]
+    C --> D["Respuesta original guardada<br/>sin modificar + sha256"]
+    D --> E["Extracción<br/>diccionario de 60 columnas<br/>historial append-only"]
+    E --> F["Validador<br/>reglas entre campos · duplicados<br/>ejecución primaria · puerta de calidad"]
+    F --> G["Métricas<br/>n/N con exclusiones explícitas"]
+    F --> H["Verificación de afirmaciones<br/>contra fuentes vigentes"]
+    F --> I["Revisión de calidad Q1–Q9"]
+    G --> J["Diagnóstico<br/>observación → evidencia → hipótesis<br/>→ validación → recomendación"]
     H --> J
     I --> J
 ```
 
-1. **Decide before measuring** ([`config/decisions.yaml`](config/decisions.yaml)): scope, prompt design, exact engine
-   configuration, reference competitors, target URLs and owned domains. Nothing runs until they are approved.
-2. **Design prompts** with an explicit intent, brand mode, GEO pillar, hypothesis and success criterion
+1. **Decidir antes de medir** ([`config/decisions.yaml`](config/decisions.yaml)): alcance, diseño de prompts,
+   configuración exacta del motor, competidores de referencia, URLs objetivo y dominios propios. No se ejecuta nada
+   hasta que están aprobadas.
+2. **Diseñar los prompts** con intención, modo de marca, pilar GEO, hipótesis y criterio de éxito explícitos
    ([`prompts/`](prompts)).
-3. **Run manually** following [`methodology/execution_protocol.en.md`](methodology/execution_protocol.en.md): one new
-   temporary chat per prompt, exact text, no regeneration, the configuration recorded on every run. Only the **first
-   valid run** of each prompt counts, so nobody can pick the answer they like.
-4. **Extract and record** following [`methodology/extraction_protocol.en.md`](methodology/extraction_protocol.en.md):
-   only facts supported by the answer, recorded through `tools/record_row.py`, which hashes the original, validates the
-   whole log and appends every version to a chained, append-only history.
-5. **Validate and compute**: `tools/validate_benchmark.py` checks every rule; `tools/compute_metrics.py` refuses to
-   publish metrics while any row is pending review.
-6. **Verify claims and quality** separately ([`claim_accuracy_protocol`](methodology/claim_accuracy_protocol.en.md),
-   [`quality_rubric`](methodology/quality_rubric.en.md)), then **diagnose** with the five-layer framework
-   ([`diagnostic_framework`](methodology/diagnostic_framework.en.md)).
+3. **Ejecutar a mano** según [`methodology/execution_protocol.md`](methodology/execution_protocol.md): un chat temporal
+   nuevo por prompt, texto exacto, sin regenerar y con la configuración registrada en cada ejecución. Solo cuenta la
+   **primera ejecución válida** de cada prompt, así que nadie puede quedarse con la respuesta que más le guste.
+4. **Extraer y registrar** según [`methodology/extraction_protocol.md`](methodology/extraction_protocol.md): solo hechos
+   respaldados por la respuesta, registrados con `tools/record_row.py`, que calcula el hash del original, valida todo el
+   registro y añade cada versión a un historial encadenado y append-only.
+5. **Validar y calcular**: `tools/validate_benchmark.py` comprueba todas las reglas; `tools/compute_metrics.py` se niega
+   a publicar métricas mientras quede alguna fila pendiente de revisión.
+6. **Verificar afirmaciones y calidad** por separado
+   ([`claim_accuracy_protocol`](methodology/claim_accuracy_protocol.md), [`quality_rubric`](methodology/quality_rubric.md))
+   y después **diagnosticar** con el marco de cinco capas
+   ([`diagnostic_framework`](methodology/diagnostic_framework.md)).
 
-## What makes it rigorous
+## Qué lo hace riguroso
 
-| Topic | How it is handled |
+| Tema | Cómo se resuelve |
 |---|---|
-| Reproducibility | Frozen engine configuration per round; temporary chats; exact prompt text; catalogue and methodology versions recorded on every row |
-| Cherry-picking | Only the first valid run of each prompt counts (`primary_run`); re-runs are reported as variability |
-| Evidence integrity | Original answers are never edited; file and body hashes; corrections create new versions; tampering with the history or the log is detected |
-| Honest denominators | `unclear`, `not_assessed`, `unable_to_verify` and `N/A` are excluded and counted, never treated as `no`; warnings when `N < 5` |
-| Separation of layers | Observation, evidence, hypothesis, validation and recommendation are recorded separately |
-| Accuracy | Claims are checked against current external sources with a date; "could not verify" is never "wrong" |
-| Quality gate | Metrics are not computed while any row is pending, flagged for review or failing validation |
-| Tested | 52 regression tests on temporary copies with synthetic data, plus a validator self-test that walks every class combination |
+| Reproducibilidad | Configuración del motor congelada por ronda; chats temporales; texto exacto del prompt; versiones de catálogo y metodología registradas en cada fila |
+| Elegir la mejor respuesta | Solo cuenta la primera ejecución válida de cada prompt (`primary_run`); las repeticiones se informan como variabilidad |
+| Integridad de la evidencia | Las respuestas originales nunca se editan; hash del fichero y del cuerpo; las correcciones crean versiones nuevas; se detecta cualquier manipulación del historial o del registro |
+| Denominadores honestos | `unclear`, `not_assessed`, `unable_to_verify` y `N/A` se excluyen y se cuentan, nunca se tratan como `no`; aviso cuando `N < 5` |
+| Separación de capas | Observación, evidencia, hipótesis, validación y recomendación se registran por separado |
+| Exactitud | Las afirmaciones se comprueban contra fuentes externas vigentes y con fecha; "no se pudo verificar" nunca es "incorrecto" |
+| Puerta de calidad | No se calculan métricas mientras haya filas pendientes, marcadas para revisión o con errores de validación |
+| Probado | 52 tests de regresión sobre copias temporales con datos sintéticos y un autotest del validador que recorre todas las combinaciones de clases |
 
-## Repository map
+## Mapa del repositorio
 
 ```text
-config/          decisions (D1–D6), entity registry, taxonomy, scoring rules, 60-column data dictionary
-prompts/         synthetic example catalogue + writing and approval rules
-methodology/     execution, extraction, metrics, claim accuracy, quality rubric, diagnosis (ES + EN)
+config/          decisiones (D1–D6), registro de entidades, taxonomía, reglas de puntuación, diccionario de 60 columnas
+prompts/         catálogo de ejemplo sintético + reglas de redacción y aprobación
+methodology/     ejecución, extracción, métricas, exactitud, rúbrica de calidad, diagnóstico (ES + EN)
 tools/           validate_benchmark.py · record_row.py · compute_metrics.py
-tests/           regression tests (unittest), synthetic data only
-data/            empty run log, history, quality review and validation templates; claims matrix example
-reports/         baseline, citation-gap and action-plan templates
+tests/           tests de regresión (unittest), solo con datos sintéticos
+data/            registro, historial, revisión de calidad y plantillas vacíos; ejemplo de matriz de afirmaciones
+reports/         plantillas de baseline, brechas de citación y plan de acción
 ```
 
-## Quickstart
+## Puesta en marcha
 
-Requires Python ≥ 3.11 and PyYAML. No account, API key or network access is needed.
+Requiere Python ≥ 3.11 y PyYAML. No hace falta cuenta, API key ni acceso a la red.
 
 ```bash
 python -m pip install -r requirements.txt
-python -B tools/validate_benchmark.py --self-test     # validator + self-test of every rule
-python -B -m unittest discover -s tests               # 52 regression tests (temporary copies, synthetic data)
-python -B tools/compute_metrics.py --round R01        # metrics (none yet: the example log is empty)
+python -B tools/validate_benchmark.py --self-test     # validador + autotest de todas las reglas
+python -B -m unittest discover -s tests               # 52 tests de regresión (copias temporales, datos sintéticos)
+python -B tools/compute_metrics.py --round R01        # métricas (ninguna todavía: el registro de ejemplo está vacío)
 ```
 
-## Scope and limits
+## Alcance y límites
 
-- It measures **observed visibility in AI answers**, not traffic, leads, sales or ROI.
-- Manual execution means small samples and high variability: results are observations, not representative of every user
-  or engine.
-- Comparisons and recommendations between brands are exploratory: they do not support claims of leadership or market
-  share.
-- The methodology files and the data dictionary are written in Spanish (field names and values are in English); the
-  methodology has full English translations (`*.en.md`).
+- Mide **visibilidad observada en respuestas de IA**, no tráfico, leads, ventas ni ROI.
+- La ejecución manual implica muestras pequeñas y alta variabilidad: los resultados son observaciones, no representativos
+  de todos los usuarios ni motores.
+- Las comparativas y recomendaciones entre marcas son exploratorias: no permiten afirmar liderazgo ni cuota de mercado.
+- La metodología y el diccionario de datos están en español (los nombres y valores de los campos, en inglés); la
+  metodología tiene traducción completa al inglés (`*.en.md`).
 
-## Related projects
+## Proyectos relacionados
 
-- **Agentic SEO Toolkit**: an evidence-first platform for SEO, GEO and AI-visibility audits; this methodology is the
-  reference for its future AI-visibility domain.
-- **AI Search Diagnostic Lab**: a controlled research lab on how evidence is retrieved and used by AI search systems
-  (publication in preparation).
+- **Agentic SEO Toolkit**: plataforma de auditoría SEO, GEO y de visibilidad en IA basada en evidencia; esta metodología
+  es la referencia para su futuro dominio de visibilidad en IA.
+- **AI Search Diagnostic Lab**: laboratorio de investigación controlado sobre cómo recuperan y usan la evidencia los
+  sistemas de búsqueda con IA (publicación en preparación).
 
-## Author and licence
+## Autor y licencia
 
-Designed and built by **Emanuel (SEO as Code)**, with an AI coding assistant (Claude Code) used under explicit human
-review.
+Diseñado y construido por **Emanuel (SEO as Code)**, con un asistente de programación con IA (Claude Code) bajo revisión
+humana explícita.
 
-Copyright © 2026. All rights reserved. Published so that the methodology and code can be read and evaluated; not
-licensed for reuse. See [`LICENSE`](LICENSE).
+Copyright © 2026. Todos los derechos reservados. Se publica para que la metodología y el código se puedan leer y evaluar;
+no se concede licencia de reutilización. Ver [`LICENSE`](LICENSE).
