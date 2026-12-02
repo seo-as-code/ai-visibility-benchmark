@@ -1305,4 +1305,8 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    # UTF-8 output on every platform (Windows consoles and CI runners default to cp1252).
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

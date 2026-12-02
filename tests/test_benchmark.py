@@ -51,7 +51,7 @@ class Sandbox(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="benchmark-test-")
         self.root = os.path.join(self.tmp, "p")
-        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns("__pycache__", ".git"))
         rep = vg.Report()
         self.cfg = vg.load_config(self.root, rep)
         self.names = [c["name"] for c in self.cfg["dictionary"]["run_log_columns"]]
