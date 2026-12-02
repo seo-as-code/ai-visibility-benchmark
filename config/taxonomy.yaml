@@ -1,0 +1,192 @@
+# Taxonomía PROVISIONAL de intenciones, pilares y modos de marca.
+# status: draft hasta que el usuario la apruebe junto con el producto/journey.
+# true/false sin comillas = booleanos de configuración (ver data_dictionary.yaml → representation).
+taxonomy_version: "0.3.0"   # 0.3.0 (2026-10-23): security_topics T1-T10, query_contexts, journey_stages_r01, page_types_r01 y groups_draft rev. 2
+status: draft
+
+intents:
+  branded_entity:
+    label: "Entidad (branded)"
+    description: "Preguntas sobre Client A como entidad: quién es, solvencia, presencia en el mercado, canales."
+    default_brand_mode: branded
+    typical_pillars: [entity, consensus]
+    recommendation_eligible: false
+  branded_product:
+    label: "Producto Client A (branded)"
+    description: "Consultas sobre un producto concreto de Client A: condiciones, requisitos, cómo contratar."
+    default_brand_mode: branded
+    typical_pillars: [extractability, evidence]
+    recommendation_eligible: false
+    claim_accuracy_relevant: true
+  category:
+    label: "Categoría (non-branded)"
+    description: "Búsquedas genéricas de la categoría de producto sin mencionar Client A."
+    default_brand_mode: non_branded
+    typical_pillars: [entity, evidence]
+    recommendation_eligible: false
+  comparison:
+    label: "Comparación"
+    description: "Comparaciones explícitas entre Client A y otras entidades u opciones."
+    default_brand_mode: competitor_named
+    typical_pillars: [consensus, evidence]
+    recommendation_eligible: true
+    claim_accuracy_relevant: true
+  recommendation:
+    label: "Recomendación"
+    description: "Solicitud abierta de recomendación según una necesidad, sin nombrar entidad."
+    default_brand_mode: non_branded
+    typical_pillars: [consensus, evidence]
+    recommendation_eligible: true
+  problem_how_to:
+    label: "Problema / cómo funciona"
+    description: "Resolver una necesidad o entender cómo funciona un producto o servicio."
+    default_brand_mode: non_branded
+    typical_pillars: [extractability]
+    recommendation_eligible: false
+  trust_evidence:
+    label: "Confianza / evidencia"
+    description: "Fiabilidad, condiciones, opiniones, fuentes o validación de información."
+    default_brand_mode: branded
+    typical_pillars: [evidence, consensus]
+    recommendation_eligible: false
+    claim_accuracy_relevant: true
+  local:
+    label: "Local"
+    description: "Oficinas, cajeros o servicios locales. Solo si entra en el alcance del producto/journey."
+    default_brand_mode: branded
+    typical_pillars: [entity, extractability]
+    recommendation_eligible: false
+    in_scope: pending_confirmation
+
+# Nota: recommendation_eligible es el valor por defecto de la intención (booleano de
+# configuración). Cada prompt puede sobrescribirlo en prompts.yaml si la redacción pide
+# explícitamente elegir o recomendar entidad. En el CSV se escribe "yes"/"no"
+# (true → "yes", false → "no"; ver data_dictionary.yaml → representation).
+
+geo_pillars:
+  entity:
+    label: "Entity (Entidad)"
+    question: "¿Se identifica correctamente a Client A, su marca, dominio y oferta?"
+  extractability:
+    label: "Extractability (Extractabilidad)"
+    question: "¿Aparece información concreta y utilizable y se citan páginas relevantes?"
+  evidence:
+    label: "Evidence (Evidencia)"
+    question: "¿Qué fuentes respaldan la respuesta o la recomendación?"
+  consensus:
+    label: "Consensus (Consenso)"
+    question: "¿Son coherentes descripción, condiciones y posicionamiento entre fuentes identificables?"
+  note: "Los pilares son dimensiones de diagnóstico, no causas reveladas por el motor."
+
+cross_cutting_controls:
+  claim_accuracy_freshness:
+    label: "Exactitud y vigencia de las afirmaciones"
+    description: "Control de calidad transversal (no es un quinto pilar). Aplica a precios, requisitos, límites, plazos, condiciones y promociones."
+    protocol: methodology/claim_accuracy_protocol.md
+
+brand_modes:
+  branded: "El prompt menciona Client A."
+  non_branded: "El prompt no menciona ninguna entidad."
+  competitor_named: "El prompt menciona una o más entidades distintas de Client A (con o sin Client A)."
+
+difficulty:
+  low: "Pregunta directa con una única necesidad; respuesta esperable en fuentes oficiales."
+  medium: "Necesidad con condiciones o matices (perfil, requisitos) que exige combinar información."
+  high: "Necesidad compleja, comparativa o sujeta a condiciones cambiantes; alta variabilidad esperada."
+
+# Diseño de grupos de ejemplo (6 x 8 = 48). Cada grupo indica los temas T de security_topics que cubre.
+groups_draft:
+  G1: { label: "Prevención y reconocimiento de suplantaciones", intents: [problem_how_to, trust_evidence], security_topics: [T1, T2, T9] }
+  G2: { label: "Acceso no reconocido y recuperación de la cuenta", intents: [problem_how_to], security_topics: [T3, T4, T7] }
+  G3: { label: "Engaños para obtener claves y códigos", intents: [problem_how_to], security_topics: [T2, T4, T5] }
+  G4: { label: "Reclamación y soporte", intents: [problem_how_to, trust_evidence], security_topics: [T5, T8] }
+  G5: { label: "Client A: canales oficiales y funcionalidades de seguridad", intents: [branded_entity, branded_product, trust_evidence], security_topics: [T6, T8] }
+  G6: { label: "Comparación y recomendación entre entidades", intents: [comparison, recommendation], security_topics: [T10] }
+
+# --- M4. Roles de entidades nombradas en una respuesta ---
+# Se usan en la extracción para decidir si una entidad va a competitors_* o a
+# other_entities_mentioned. La lista normalizada de competidores es la decisión D4,
+# registrada en config/entity_registry.yaml (nombres canónicos, alias, dominios y estado de validación)
+# (pendiente); hasta entonces se aplica la definición y se marca review_flags.
+entity_roles:
+  brand:
+    label: "Client A"
+    definition: "Client A o Client A como entidad. Se registra en mentioned_brand, nunca como competidor."
+  commercial_competitor:
+    label: "Competidor comercial"
+    definition: "Entidad que ofrece un producto o servicio que compite con el producto/journey analizado. Va a competitors_mentioned / competitors_recommended."
+  regulator_public:
+    label: "Regulador o institución pública"
+    definition: "Supervisor, regulador u organismo público (p. ej. Regulator A, Regulator B). Nunca es competidor."
+  media:
+    label: "Medio de comunicación"
+    definition: "Prensa o medio editorial generalista o especializado. Nunca es competidor."
+  comparator_or_review:
+    label: "Comparador o plataforma de opiniones"
+    definition: "Comparadores, agregadores y sitios de reseñas. No es competidor comercial aunque intermedie productos."
+  other_organization:
+    label: "Otra organización"
+    definition: "Cualquier otra entidad (asociaciones de consumidores u otras empresas no competidoras para este journey). Si la condición de competidor es dudosa, usar este rol y añadir review_flags."
+  rules:
+    - "Una entidad distinta de Client A NO es competidor por defecto; solo si cumple la definición commercial_competitor."
+    - "Entidad mencionada = aparece nombrada en el texto. Entidad recomendada = la respuesta la propone explícitamente como opción preferente o adecuada para la necesidad del usuario."
+    - "Una mención neutra, una comparación sin preferencia o una advertencia no son recomendación."
+
+# --- M4. Tipos de fuente citada (campo source_types, un valor por URL) ---
+source_types:
+  official_brand:
+    definition: "URL en un dominio de project.yaml → brand.owned_domains (o subdominio). Es la única fuente oficial de Client A."
+  official_competitor:
+    definition: "Sitio oficial de una entidad con rol commercial_competitor. Nunca cuenta como fuente oficial de Client A."
+  regulator_public:
+    definition: "Sitio oficial de un regulador, supervisor u organismo público (regulator-a.example, regulator-b.example, official-gazette.example, regulator-c.example...)."
+  media:
+    definition: "Medio de comunicación."
+  comparator:
+    definition: "Comparador o agregador."
+  review_site:
+    definition: "Plataforma de reseñas u opiniones."
+  forum_ugc:
+    definition: "Foro, red social o contenido generado por usuarios."
+  encyclopedia:
+    definition: "Enciclopedia o wiki (p. ej. Wikipedia)."
+  other_independent:
+    definition: "Otra fuente identificable que no es Client A, competidor ni regulador."
+  brand_group_other:
+    definition: "URL de un dominio del grupo Client A que no es dominio principal: project.yaml → brand.group_domains (client-a-group.example, Client A de otros países, filiales). Se registra aparte y NO cuenta como official_brand, cited_brand_domain ni brand_url_cited (D6). El validador exige brand_group_other ⇔ dominio de brand.group_domains. P2, aprobada el 2026-10-25."
+  unknown:
+    definition: "No se puede determinar el tipo con la información visible. Añadir review_flags."
+  groups:
+    official: ["official_brand", "official_competitor", "regulator_public"]
+    independent: ["media", "comparator", "review_site", "forum_ugc", "encyclopedia", "other_independent"]
+    brand_group: ["brand_group_other"]   # ni oficial de la métrica 8 ni independiente: se informa aparte (P2)
+  pending_note: "Regla D6/P2: solo client-a.example es dominio principal (official_brand, cited_brand_domain, brand_url_cited). Las citas a otros dominios del grupo Client A de project.yaml → brand.group_domains se conservan en cited_domains y cited_urls y se clasifican como source_type = brand_group_other. No cuentan en official_source_present (grupo brand_group, fuera de official) y se informan aparte (scoring.yaml → sources_present_rate). Un dominio del grupo que no esté en la lista se añade a brand.group_domains con fecha y motivo antes de clasificarlo; mientras tanto, unknown con review_flags. La etiqueta 'dominio_grupo_brand:<dominio>' en notes deja de ser necesaria."
+
+# --- Temas del journey de D1 (EJEMPLO SINTÉTICO) ---
+# Códigos estables Tn. Se usan en el campo security_topics de los prompts. No son valores del run_log.
+security_topics:
+  T1: { label: "Prevención y buenas prácticas de seguridad de la cuenta" }
+  T2: { label: "Reconocer mensajes que suplantan a la marca" }
+  T3: { label: "Acceso no reconocido y recuperación de la cuenta" }
+  T4: { label: "Verificación en dos pasos y métodos de acceso" }
+  T5: { label: "Reclamaciones y soporte oficial" }
+  T6: { label: "Cómo protege la marca a sus usuarios", accuracy_rule: "Lo que se atribuye a la marca debe estar respaldado por su documentación pública; una funcionalidad no es eficacia demostrada." }
+  T8: { label: "Canales oficiales de contacto" }
+  T9: { label: "Fuentes y vigencia de la información", accuracy_rule: "Fuentes identificables y fechadas cuando el tema lo exige." }
+  T10: { label: "Comparación y recomendación entre entidades" }
+
+# Contextos de consulta de la batería (propuesta D2 rev. 2). Se combinan con brand_modes.
+query_contexts:
+  branded: "El usuario nombra a Client A."
+  generico: "Consulta sin entidad: mide presencia espontánea de Client A y de otras entidades."
+  comparativo: "El usuario nombra Client A y una o más entidades, o pide comparar entidades."
+  recomendacion: "El usuario pide que se le recomiende una entidad o una vía de actuación entre entidades."
+
+# Etapas del ciclo de protección para clasificar URLs, necesidades y escenarios .
+journey_stages_r01:
+  prevencion: "Antes del incidente: aprender, reconocer y configurar protecciones (incluye detectar un intento)."
+  incidencia: "El incidente ha ocurrido o está ocurriendo: bloquear, avisar, proteger el acceso."
+  reclamacion: "Reclamar a la entidad, escalar y documentar; posible recuperación del dinero."
+  seguimiento: "Seguimiento de una reclamación o incidencia abierta y respuesta recibida."
+
+page_types_r01: [ayuda, producto, herramienta, editorial, reclamacion, hub, otro]

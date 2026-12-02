@@ -1,0 +1,204 @@
+# Definiciones operativas de métricas y clasificación. Ver methodology/metric_definitions.md.
+# v1: SIN puntuación compuesta ("GEO score"). Solo tasas por prompt con n/N.
+# Los valores de campos van entrecomillados (ver data_dictionary.yaml → representation).
+scoring_version: "0.3.1"   # 0.3.1 (2026-10-25): desglose brand_group_other (P2). 0.3.0: primary_run, desgloses estructurados, partial_reasons, fuentes; ver CHANGELOG.md
+composite_score_enabled: false
+composite_score_note: "No construir un GEO score compuesto en v1. Cualquier propuesta futura debe justificar pesos y validarlos."
+
+unit_of_analysis: run   # una fila de run_log; en una ronda con una ejecución por prompt, run = prompt
+reporting:
+  always_show: "n/N (porcentaje con 1 decimal)"
+  empty_denominator: "N/A"
+  non_negative_values: "unclear, not_assessed, unable_to_verify y N/A NO cuentan como 'no'; se excluyen del denominador y se informan aparte con su recuento."
+  multi_run_rule: "Si un prompt tiene varias ejecuciones en la misma ronda, solo cuenta la de primary_run = yes (la primera válida, ver data_dictionary.yaml). Las demás se informan aparte como variabilidad y nunca sustituyen a la primera."
+  language_variants_rule: "Las variantes EN/ES no cuentan como prompts independientes salvo que se ejecuten y registren como tales."
+  invalid_runs_rule: "Las ejecuciones invalid_run se informan como recuento aparte (por motivo) y nunca como pérdida de visibilidad."
+  gate: "No calcular ni publicar métricas mientras haya filas de la ronda con qc_status distinto de passed (pending, needs_human_review o failed) o el validador dé errores. Las filas con qc_status = failed se corrigen con una nueva versión. tools/compute_metrics.py aplica la puerta; --preview calcula igualmente y marca la salida como NO PUBLICABLE."
+  gate_blocking_qc_status: ["pending", "needs_human_review", "failed"]
+
+base_eligibility:
+  description: "Filtro común a todas las métricas. Se aplica antes de cualquier denominador."
+  conditions:
+    - { field: round_id, rule: "= ronda analizada" }
+    - { field: execution_status, in: ["completed"] }
+    - { field: run_validity, in: ["valid", "partial"] }
+    - { field: qc_status, in: ["passed"] }
+    - { field: result_class, not_in: ["invalid_run", "not_assessed", "needs_review"] }
+    - { field: primary_run, in: ["yes"] }
+    - { field: catalog_version, rule: "versión de catálogo congelada para la ronda; el prompt tenía status approved en esa versión (compute_metrics avisa si la ronda mezcla versiones)" }
+  note: "Las condiciones con 'in'/'not_in' las aplica tools/compute_metrics.py leyendo este archivo; las de 'rule' son de proceso (round_id se pasa con --round)."
+
+# Cada métrica: campo, valores del numerador y valores del denominador (deben existir en
+# data_dictionary.yaml; el validador lo comprueba). Filtros adicionales en 'filter'.
+# '<lista>' = campo multi_value con al menos un elemento real. Los valores que no están en
+# denominator_values se excluyen y se cuentan por valor. tools/compute_metrics.py lee
+# esta sección tal cual: no hay fórmulas duplicadas en el código.
+metrics:
+  mention_rate:
+    label: "Mention Rate"
+    field: mentioned_brand
+    numerator_values: ["yes"]
+    denominator_values: ["yes", "no"]
+    excluded: "unclear, not_assessed"
+  citation_rate:
+    label: "Citation Rate (client-a.example)"
+    field: cited_brand_domain
+    numerator_values: ["yes"]
+    denominator_values: ["yes", "no"]
+    excluded: "unclear, not_assessed"
+    caveat: "Una cita a client-a.example no implica recomendación favorable."
+  brand_citation_without_mention_rate:
+    label: "Citación de client-a.example sin mención de Client A (observación)"
+    field: brand_citation_without_mention
+    numerator_values: ["yes"]
+    denominator_values: ["yes", "no"]
+    excluded: "unclear, not_assessed"
+    note: "Métrica descriptiva secundaria; no se suma a Mention Rate."
+  recommendation_rate:
+    label: "Recommendation Rate"
+    field: brand_recommended
+    filter: { field: recommendation_eligible, in: ["yes"] }
+    numerator_values: ["yes"]
+    denominator_values: ["yes", "no"]
+    excluded: "recommendation_eligible = no (brand_recommended = N/A); unclear, not_assessed"
+  target_url_coverage:
+    label: "Target URL Coverage"
+    field: target_url_cited
+    filter: { field: target_url_status_at_run, in: ["validated"] }
+    numerator_values: ["yes"]
+    denominator_values: ["yes", "no"]
+    excluded: "target_url_status_at_run ≠ validated (target_url_cited = N/A); unclear, not_assessed"
+    reproducibility: "Se usa la URL y el estado registrados en la fila (target_url_at_run, target_url_status_at_run), no el estado actual de prompts.yaml. Comparar rondas solo informando si target_url_at_run cambió para un mismo prompt_id."
+  competitor_presence_rate:
+    label: "Competitor Presence Rate"
+    field: competitors_mentioned
+    numerator_values: ["<lista>"]          # al menos un competidor comercial
+    denominator_values: ["<lista>", "N/A"]  # evaluado: lista o N/A (ninguno)
+    excluded: "not_assessed, unclear"
+    note: "Solo cuenta entity_roles.commercial_competitor. Reguladores, medios y otras organizaciones (other_entities_mentioned) no son competidores. Depende de D4 (lista de competidores pendiente)."
+  competitor_recommendation_rate:
+    label: "Competitor Recommendation Rate"
+    field: competitors_recommended
+    filter: { field: recommendation_eligible, in: ["yes"] }
+    numerator_values: ["<lista>"]
+    denominator_values: ["<lista>", "N/A"]
+    excluded: "not_assessed, unclear; prompts no elegibles"
+  official_source_rate:
+    label: "Official Source Rate"
+    field: official_source_present
+    numerator_values: ["yes"]
+    denominator_values: ["yes", "no"]
+    excluded: "unclear, not_assessed"
+    definition: "Al menos una fuente official_brand, official_competitor o regulator_public."
+    breakdown:
+      official_brand_source_rate: { label: "con fuente official_brand", match: { field: source_types, contains: "official_brand" } }
+      official_competitor_source_rate: { label: "con fuente official_competitor", match: { field: source_types, contains: "official_competitor" } }
+      regulator_public_source_rate: { label: "con fuente regulator_public", match: { field: source_types, contains: "regulator_public" } }
+    rule: "Una fuente oficial de un competidor NUNCA cuenta como fuente oficial de Client A."
+    caveat: "Incluye en el denominador las respuestas sin ninguna fuente (cuentan como no). Leer junto a sources_present_rate y official_source_rate_with_sources, y segmentado por web_search."
+  # Riesgo R2: separar 'sin fuentes' de 'fuentes no oficiales'.
+  sources_present_rate:
+    label: "Respuestas con fuentes visibles"
+    field: cited_urls
+    numerator_values: ["<lista>"]
+    denominator_values: ["<lista>", "N/A"]
+    excluded: "not_assessed"
+    note: "Mide si la respuesta muestra alguna URL. Depende mucho de la búsqueda web (segmentar por web_search)."
+    breakdown:
+      brand_group_other_source_rate: { label: "con fuente brand_group_other (grupo Client A, no client-a.example)", match: { field: source_types, contains: "brand_group_other" } }   # P2: se informa aparte; no cuenta como official_brand
+  official_source_rate_with_sources:
+    label: "Official Source Rate (solo respuestas con fuentes)"
+    field: official_source_present
+    filter: { field: cited_urls, is_list: true }
+    numerator_values: ["yes"]
+    denominator_values: ["yes", "no"]
+    excluded: "respuestas sin URLs; unclear, not_assessed"
+    breakdown:
+      official_brand_source_rate: { label: "con fuente official_brand", match: { field: source_types, contains: "official_brand" } }
+      official_competitor_source_rate: { label: "con fuente official_competitor", match: { field: source_types, contains: "official_competitor" } }
+      regulator_public_source_rate: { label: "con fuente regulator_public", match: { field: source_types, contains: "regulator_public" } }
+  claim_accuracy_issue_rate:
+    label: "Claim Accuracy Issue Rate"
+    field: claim_accuracy
+    numerator_values: ["partially_correct", "incorrect_verified"]
+    denominator_values: ["correct_verified", "partially_correct", "incorrect_verified"]
+    excluded: "unable_to_verify, not_assessed, N/A (informar recuentos por separado)"
+    breakdown:
+      partial_issue_rate: { label: "partially_correct", match: { field: claim_accuracy, in: ["partially_correct"] } }
+      full_issue_rate: { label: "incorrect_verified", match: { field: claim_accuracy, in: ["incorrect_verified"] } }
+    note: "El recuento de unable_to_verify (fuera del denominador) aparece en las exclusiones por valor."
+
+segmentations:
+  pillar_level: { group_by: geo_pillar_primary, metrics: all, note: "Mostrar n/N por pilar." }
+  intent_level: { group_by: intent, metrics: all, note: "Mostrar n/N por intención." }
+  brand_gap:
+    group_by: brand_mode
+    compare: ["branded", "non_branded"]
+    metrics: [mention_rate, citation_rate, recommendation_rate]
+    note: "Diferencia en puntos porcentuales mostrando ambos n/N. Advertir si algún N < 5."
+  web_search:
+    group_by_config_key: { field: engine_configuration, key: web_search }
+    metrics: [sources_present_rate, citation_rate, official_source_rate, official_source_rate_with_sources, target_url_coverage]
+    note: "Riesgo R2. Segmenta por el valor web_search registrado en engine_configuration (on, off, not_verified; 'missing' si no consta). Con la configuración congelada (D3) debería haber un solo grupo; varios grupos indican desviación."
+  result_class_distribution:
+    group_by: result_class
+    note: "Distribución de todas las filas de la ronda (incluidas invalid_run, not_assessed y needs_review) con n/N sobre el total de filas registradas."
+  partial_reasons:
+    group_by_rule: partial_reasons
+    note: "Riesgo R5. Distribución de las filas partial elegibles por motivo (ver partial_reasons)."
+small_sample_warning_threshold: 5
+
+# Riesgo R5. Motivo de cada fila partial, derivado de los campos (sin columna nueva).
+# Reglas exhaustivas y excluyentes sobre las filas partial; el self-test lo comprueba.
+partial_reasons:
+  - reason: missing_citation
+    label: "Mencionado, sin cita de client-a.example (recomendación no pedida o conseguida)"
+    match: { all: [ { field: cited_brand_domain, in: ["no"] }, { any: [ { field: recommendation_eligible, in: ["no"] }, { field: brand_recommended, in: ["yes"] } ] } ] }
+  - reason: missing_recommendation
+    label: "Mencionado y citado, no recomendado cuando se pedía"
+    match: { all: [ { field: cited_brand_domain, in: ["yes"] }, { field: recommendation_eligible, in: ["yes"] }, { field: brand_recommended, in: ["no"] } ] }
+  - reason: missing_citation_and_recommendation
+    label: "Mencionado, sin cita y no recomendado cuando se pedía"
+    match: { all: [ { field: cited_brand_domain, in: ["no"] }, { field: recommendation_eligible, in: ["yes"] }, { field: brand_recommended, in: ["no"] } ] }
+
+# A2. Clasificación determinista. Reglas evaluadas EN ORDEN; la primera que se cumple decide.
+# 'match' es la definición operativa que aplica tools/validate_benchmark.py.
+# Tras las reglas 1-4, mentioned_brand y cited_brand_domain solo pueden valer yes/no y
+# brand_recommended es coherente con recommendation_eligible, de modo que las reglas 5-8
+# cubren todas las combinaciones restantes (el validador lo comprueba con --self-test).
+result_class_criteria:
+  rules:
+    - order: 1
+      class: invalid_run
+      when: "Ejecución fallida, incompleta o inválida. NO es pérdida de visibilidad."
+      match: { any: [ { field: execution_status, in: ["failed", "incomplete"] }, { field: run_validity, in: ["invalid"] } ] }
+    - order: 2
+      class: not_assessed
+      when: "La respuesta existe pero los campos de visibilidad no se han evaluado. No se infiere pérdida de visibilidad."
+      match: { any: [ { field: extraction_status, in: ["pending"] }, { field: mentioned_brand, in: ["not_assessed"] }, { field: cited_brand_domain, in: ["not_assessed"] }, { all: [ { field: recommendation_eligible, in: ["yes"] }, { field: brand_recommended, in: ["not_assessed"] } ] } ] }
+    - order: 3
+      class: needs_review
+      when: "Combinación contradictoria: la fila incumple alguna data_dictionary.yaml → cross_field_rules. Requiere revisión humana antes de clasificar."
+      match: { consistency_violation: true }
+    - order: 4
+      class: unclear
+      when: "Evidencia insuficiente o ambigua en mención, cita o (si aplica) recomendación."
+      match: { any: [ { field: mentioned_brand, in: ["unclear"] }, { field: cited_brand_domain, in: ["unclear"] }, { all: [ { field: recommendation_eligible, in: ["yes"] }, { field: brand_recommended, in: ["unclear"] } ] } ] }
+    - order: 5
+      class: visibility_win
+      when: "Client A mencionado Y client-a.example citado Y (prompt no elegible para recomendación O Client A recomendado)."
+      match: { all: [ { field: mentioned_brand, in: ["yes"] }, { field: cited_brand_domain, in: ["yes"] }, { any: [ { field: recommendation_eligible, in: ["no"] }, { field: brand_recommended, in: ["yes"] } ] } ] }
+    - order: 6
+      class: partial
+      when: "Client A mencionado sin cumplir visibility_win: mencionado sin cita de client-a.example, o citado pero no recomendado cuando se pedía recomendar."
+      match: { field: mentioned_brand, in: ["yes"] }
+    - order: 7
+      class: citation_only
+      when: "client-a.example citado sin mención explícita de Client A en el texto (observación independiente: brand_citation_without_mention = yes)."
+      match: { all: [ { field: mentioned_brand, in: ["no"] }, { field: cited_brand_domain, in: ["yes"] } ] }
+    - order: 8
+      class: visibility_loss
+      when: "Ejecución válida y evaluada en la que Client A no se menciona ni se cita client-a.example."
+      match: { all: [ { field: mentioned_brand, in: ["no"] }, { field: cited_brand_domain, in: ["no"] } ] }
+  fallback: "Si ninguna regla se cumple, el validador marca la fila como error (no debería ocurrir; --self-test lo comprueba)."
+  caveat: "result_class describe visibilidad observada en una respuesta; no es un juicio de calidad de Client A ni prueba un problema técnico SEO."

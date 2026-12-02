@@ -1,0 +1,4 @@
+claim_id,claim,claim_class,legal_basis_cited,official_sources,official_status,normative_text_status,secondary_check,verification_status,usable_as_accuracy_criterion,use_in_r01,if_response_states_it,scenario_ids,prompt_ids,notes
+LC01,"La verificación en dos pasos se activa desde la configuración de la cuenta (ejemplo)",product_feature,N/A,OS01,verified,N/A,N/A,verified,si,si,correct_verified,N/A,G1-002,ejemplo sintético
+LC06,"Plazo de respuesta del soporte (ejemplo no verificado)",term,N/A,N/A,unverified,N/A,N/A,unable_to_verify,no,yes,unable_to_verify,N/A,N/A,ejemplo sintético
+LC07,"Límite de intentos de acceso (ejemplo no verificado)",limit,N/A,N/A,unverified,N/A,N/A,unable_to_verify,no,yes,unable_to_verify,N/A,N/A,ejemplo sintético

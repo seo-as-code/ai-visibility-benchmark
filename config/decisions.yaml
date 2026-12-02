@@ -1,0 +1,71 @@
+# Registro de decisiones D1-D6 del AI Visibility Benchmark (EJEMPLO SINTÉTICO).
+# FUENTE CANÓNICA del contenido de cada decisión. project.yaml → pending_decisions mantiene solo id/tema/estado
+# y debe tener el mismo estado que aquí.
+#
+# Estados (decision_status):
+#   pending   = sin propuesta.
+#   proposed  = hay una propuesta escrita pendiente de aprobar.
+#   approved  = el propietario la ha aprobado de forma explícita (approved_at + approval_ref obligatorios).
+# Solo el propietario del proyecto puede pasar una decisión a approved. El asistente de extracción puede proponer,
+# nunca aprobar.
+#
+# Al aprobar D1: copiar el nombre a project.yaml → product_scope.name y poner product_scope.status = confirmed en
+# project.yaml y prompts.yaml (el validador exige que coincidan). ready_to_run sigue en false hasta completar el
+# checklist pre-ronda.
+
+register_version: "0.1.0"
+last_updated: "2026-12-01"
+
+decisions:
+
+  D1:
+    topic: "Producto o journey que se investiga"
+    decision_status: approved
+    owner: project_owner
+    blocks: [D2, D4, D5, catalogo_de_prompts]
+    record:
+      name: "Seguridad de la cuenta de usuario (ejemplo)"
+      scope_type: journey             # product | journey
+      functional_scope: >-
+        Journey de ejemplo: cómo protege un usuario su cuenta en un servicio online (verificación en dos pasos,
+        accesos no reconocidos, mensajes que suplantan a la marca) y cómo describen los motores de IA las medidas
+        de la marca ficticia Client A.
+      audience_context: "Usuarios particulares de un servicio online (ejemplo)."
+      experiment_objective: >-
+        Medir si el motor de IA menciona y cita a Client A y a client-a.example en consultas con y sin marca, y si
+        lo que atribuye a la marca es exacto.
+      intents_to_evaluate: [branded_entity, branded_product, trust_evidence, problem_how_to, comparison, recommendation]
+      exclusions: []
+      market_and_language: "es-ES"
+    approved_at: "2026-12-01"
+    approval_ref: "ejemplo sintético"
+
+  D2:
+    topic: "Taxonomía de intenciones y reparto de prompts por grupo; recommendation_eligible prompt a prompt"
+    decision_status: pending
+    owner: project_owner
+    record: null
+
+  D3:
+    topic: "Configuración exacta del motor de IA a congelar para la ronda 1 (plan, modelo visible, búsqueda web, idioma, memoria, instrucciones personalizadas)"
+    decision_status: pending
+    owner: project_owner
+    record: null
+
+  D4:
+    topic: "Lista de competidores de referencia (registro: config/entity_registry.yaml)"
+    decision_status: pending
+    owner: project_owner
+    record: null
+
+  D5:
+    topic: "URLs objetivo del sitio de la marca por prompt (validación manual)"
+    decision_status: pending
+    owner: project_owner
+    record: null
+
+  D6:
+    topic: "Dominios propios de la marca (solo el principal o también los del grupo)"
+    decision_status: pending
+    owner: project_owner
+    record: null

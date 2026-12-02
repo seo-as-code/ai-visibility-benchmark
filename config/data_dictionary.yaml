@@ -1,0 +1,755 @@
+# Diccionario de datos de data/run_log.csv, data/source_validation_template.csv y data/quality_review.csv.
+# Una fila del run_log = una ejecución de un prompt. Re-ejecutar = nueva fila.
+#
+# CONVENCIÓN YAML (A1): todos los VALORES DE CAMPOS DE RESULTADOS se escriben como
+# cadenas entrecomilladas ("yes", "no", "N/A"...). Así ningún parser YAML 1.1 los
+# convierte en booleanos. Los booleanos REALES de configuración (true/false sin
+# comillas) solo aparecen en claves de configuración (p. ej. required: true).
+dictionary_version: "0.3.1"   # 0.3.1 (2026-10-25): P1 claves de engine_configuration, P2 brand_group_other, P3 quality_review (M6); run_log sin cambios de columnas
+# 0.3.0: C1-C5 (revisión final 2026-10-21); ver CHANGELOG.md
+
+conventions:
+  encoding: "UTF-8 sin BOM"
+  delimiter: ","            # delimitador canónico. Un archivo con ';' NO es el formato del proyecto.
+  line_ending: "LF o CRLF (ambos aceptados por el validador)"
+  quoting: "Entrecomillar con comillas dobles cualquier celda que contenga comas, saltos de línea o comillas; las comillas internas se duplican (RFC 4180)."
+  header_row: "Primera fila = nombres de columna exactamente en el orden de run_log_columns."
+  multi_value_separator: " | "   # espacio, barra vertical, espacio
+  multi_value_rule: "Varios valores en una celda (dominios, URLs, entidades, tipos de fuente) se separan con ' | '. Orden de aparición en la respuesta salvo que el campo diga otra cosa. Sin separador final."
+  date_format: "YYYY-MM-DD"
+  no_empty_cells: "En una fila de run_log.csv ninguna celda queda vacía. Cada campo usa su propio valor de ausencia según value_semantics y la regla del campo. Una celda vacía es un error de validación."
+
+# Representación de cada tipo de campo en las tres capas del flujo.
+representation:
+  config_yaml: "Booleanos de configuración = true/false de YAML (p. ej. prompts.yaml → recommendation_eligible: true). Nunca se escriben en el CSV tal cual."
+  extraction: "Claude extrae a partir de la respuesta original y escribe directamente los valores de cadena del diccionario."
+  csv: "Siempre cadenas exactamente como figuran en allowed_values (minúsculas, sin comillas). 'N/A' en mayúsculas con barra."
+  config_to_csv_mapping:
+    description: "Conversión determinista y única para campos copiados desde la configuración."
+    recommendation_eligible: { "true": "yes", "false": "no" }
+    rule: "Ningún otro valor (True, TRUE, Yes, 1, si, sí) es válido en el CSV."
+
+# C4. Formatos de identificadores. El validador comprueba el formato y la coherencia entre
+# run_id, round_id, prompt_id y response_file (grupos con nombre de la expresión de run_id).
+id_formats:
+  round_id: "^R[0-9]{2}$"
+  prompt_id: "^G[0-9]+-[0-9]{3}$"
+  run_id: "^(?P<round_id>R[0-9]{2})-(?P<prompt_id>G[0-9]+-[0-9]{3})-(?P<run_number>[0-9]{2})$"
+  response_file: "^data/responses/(?P<round_id>R[0-9]{2})/(?P<run_id>[^/]+?)(?:_v(?P<file_version>[2-9]|[1-9][0-9]+))?\\.md$"
+  sha256: "^[0-9a-f]{64}$"
+  datetime_utc: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+  quality_review_id: "^QR-(?P<round_id>R[0-9]{2})-[0-9]{4}$"   # P3: review_id de data/quality_review.csv
+  note: "Los prompts de ejemplo (EX-nnn) no se ejecutan y no cumplen prompt_id a propósito."
+
+# C4. Cuerpo de la respuesta dentro de response_file y hash normalizado.
+response_body:
+  start_marker: "<!-- BENCHMARK:RESPUESTA:INICIO -->"
+  end_marker: "<!-- BENCHMARK:RESPUESTA:FIN -->"
+  rule: "El cuerpo es el texto entre la línea del marcador de inicio y la del marcador de fin (exclusivas). Cada marcador aparece exactamente una vez, en su propia línea."
+  normalization: "Para response_body_sha256 y para comparar con response_text: quitar BOM, convertir CRLF y CR en LF y eliminar líneas en blanco al principio y al final. No se toca nada más (ni espacios internos, ni mayúsculas, ni formato)."
+  hash: "response_body_sha256 = SHA-256 (hex, minúsculas) de los bytes UTF-8 del cuerpo normalizado."
+
+# Riesgo R1. Normalización de URLs para comparar target_url_at_run con cited_urls
+# (solo para target_url_cited; cited_urls se guarda siempre exactamente como aparece).
+url_normalization:
+  steps:
+    - "esquema y host en minúsculas; http y https se consideran equivalentes"
+    - "quitar 'www.' del host"
+    - "eliminar el fragmento (#...)"
+    - "eliminar los parámetros de seguimiento de tracking_params; los demás parámetros se conservan con su valor y en su orden, porque pueden cambiar el contenido (p. ej. ?producto=...)"
+    - "quitar la barra final de la ruta"
+  tracking_params: ["utm_*", "gclid", "dclid", "gbraid", "wbraid", "fbclid", "msclkid", "mc_cid", "mc_eid", "_ga", "_gl", "igshid", "srsltid"]
+  wildcard_rule: "Un valor terminado en '*' elimina cualquier parámetro que empiece por ese prefijo."
+
+# Semántica de los valores especiales. No son intercambiables.
+# P1 (aprobada el 2026-10-25). Claves de engine_configuration. No añade columnas al run_log.
+# El validador: exige las claves required; comprueba valores y formatos; si project.yaml → engine.configuration_frozen
+# es true, compara cada fila con engine.frozen_configuration (salvo per_run_keys) y con engine.required_configuration;
+# una diferencia sin protocol_deviation es error.
+engine_configuration_keys:
+  separator: "; "
+  required: ["plan", "model", "web_search_mode", "web_search", "run_started_at", "ui_language", "memory", "custom_instructions"]
+  optional: ["observed_limits", "interface_conditions"]
+  values:
+    plan: { type: string, description: "Plan tal como lo muestra la interfaz (p. ej. Go). Si no coincide con la columna engine, es desviación." }
+    model: { type: string, description: "Nombre del modelo tal como lo muestra la interfaz, o not_recorded. No se infiere ni se completa." }
+    web_search_mode: { allowed_values: ["forced", "auto", "off", "not_verified"], description: "Cómo se configuró la búsqueda antes de enviar el prompt: forced = activada expresamente en la interfaz; auto = el motor decide; off = desactivada; not_verified = no se pudo comprobar." }
+    web_search: { allowed_values: ["on", "off", "not_verified"], description: "Lo observado en la respuesta: on solo si la interfaz muestra que buscó (fuentes o indicación de búsqueda)." }
+    run_started_at: { format: datetime_utc, description: "Hora UTC en que se envió el prompt (YYYY-MM-DDTHH:MM:SSZ). Su fecha es run_date o el día anterior (run_date es la fecha local del mercado del proyecto)." }
+    ui_language: { type: string, description: "Idioma de la interfaz (p. ej. es)." }
+    memory: { allowed_values: ["on", "off", "not_verified"] }
+    custom_instructions: { allowed_values: ["on", "off", "not_verified"] }
+    observed_limits: { type: string, description: "Avisos o límites visibles (texto) o none." }
+    interface_conditions: { type: string, description: "Otras condiciones visibles en la interfaz que se quieran conservar (texto libre, sin ';')." }
+  per_run_keys: ["run_started_at", "web_search", "observed_limits"]   # cambian en cada ejecución: no se comparan con la configuración congelada
+  rules:
+    - "web_search_mode = forced y web_search ≠ on ⇒ protocol_deviation ≠ none (methodology/execution_protocol.md: si no se ve la búsqueda, se registra como desviación)."
+    - "Con engine.configuration_frozen = true: cada clave de engine.frozen_configuration (salvo per_run_keys) debe coincidir con la fila, o protocol_deviation ≠ none."
+    - "engine.frozen_configuration debe cumplir engine.required_configuration (D3: web_search_mode = forced)."
+
+value_semantics:
+  "yes": "Se ha evaluado el campo y el fenómeno está presente."
+  "no": "Se ha evaluado el campo y se ha confirmado la ausencia del fenómeno."
+  "unclear": "Existe evidencia en la respuesta, pero no permite concluir. Obliga a explicar el motivo en review_flags o notes."
+  "not_assessed": "El campo no se ha evaluado (todavía o porque la ejecución no lo permite)."
+  "unable_to_verify": "Se intentó verificar el dato contra una fuente externa y no fue posible. Solo en campos que lo admiten (claim_accuracy, source_validation.validation_status)."
+  "N/A": "El campo no es aplicable a esta fila o no existe un valor que registrar (p. ej. no hay URL de Client A citada, no hay posición porque Client A no aparece)."
+  rule: "Ninguno de unclear, not_assessed, unable_to_verify o N/A cuenta como 'no' en las métricas. Cada campo admite solo los valores de su allowed_values / allowed_tokens."
+  unclear_rule: "Toda fila con algún campo en 'unclear' explica el motivo en notes (o en review_flags mientras siga en revisión). El validador lo comprueba."
+  config_derived_na: "C1. Algunos N/A no dependen de la respuesta sino del catálogo: brand_recommended = N/A si recommendation_eligible = no, y target_url_at_run / target_url_cited = N/A si target_url_status_at_run ≠ validated. Se escriben así en TODAS las filas, también en las fallidas o pendientes de extracción; no es inventar datos, es copiar la configuración."
+
+# Predicados usados en cross_field_rules (los interpreta tools/validate_benchmark.py).
+predicates:
+  in: "el valor está en la lista"
+  not_in: "el valor no está en la lista"
+  is_list: "campo multi_value con al menos un elemento real (no es un token reservado)"
+  is_integer: "entero positivo (1, 2, 3...)"
+  is_url: "empieza por http:// o https://"
+  contains: "campo multi_value cuya lista contiene ese elemento (solo en scoring.yaml)"
+
+run_log_columns:
+  # --- Identificación y trazabilidad ---
+  - name: run_id
+    type: string
+    required: true
+    description: "ID único de la ejecución. Formato: R{ronda}-{prompt_id}-{nn}, p. ej. R01-G2-003-01. nn = número de ejecución de ese prompt en la ronda (01, 02...). Debe coincidir con round_id y prompt_id de la fila (id_formats)."
+  - name: experiment_version
+    type: string
+    required: true
+    description: "methodology_version de project.yaml en el momento de la ejecución."
+  - name: round_id
+    type: string
+    required: true
+    description: "Identificador de la ronda, p. ej. R01. Todas las filas de una ronda comparten configuración congelada."
+  - name: catalog_version
+    type: string
+    required: true
+    description: "catalog_version de prompts/prompts.yaml usada en la ronda. Vincula prompt, versión y URL objetivo (M3)."
+  - name: prompt_id
+    type: string
+    required: true
+    description: "ID estable del prompt en prompts/prompts.yaml. Solo prompts con status 'approved'."
+  - name: prompt_version
+    type: integer
+    required: true
+    description: "Versión del texto del prompt en prompts.yaml en el momento de la ejecución."
+  - name: prompt_text
+    type: string
+    required: true
+    description: "Texto exacto pegado en ChatGPT (copia literal del catálogo)."
+  - name: run_date
+    type: date
+    required: true
+    description: "Fecha real de ejecución (YYYY-MM-DD) indicada por el propietario."
+  - name: engine
+    type: enum
+    required: true
+    allowed_values: ["ChatGPT Go"]
+    description: "Motor usado. Ampliar la lista si se añaden motores o cambia el plan (decisión D3)."
+  - name: engine_configuration
+    type: string
+    required: true
+    description: "Configuración observable con formato clave=valor separado por '; '. Claves y valores en engine_configuration_keys (P1, 2026-10-25): plan=<texto visible>; model=<texto visible o not_recorded>; web_search_mode=<forced|auto|off|not_verified>; web_search=<on|off|not_verified>; run_started_at=<YYYY-MM-DDTHH:MM:SSZ>; ui_language=<...>; memory=<on|off|not_verified>; custom_instructions=<on|off|not_verified>; observed_limits=<texto o none>. No escribir 'off' si no se ha comprobado. Sin columnas nuevas: el validador comprueba las claves."
+  - name: chat_mode
+    type: enum
+    required: true
+    allowed_values: ["temporary_new_chat", "standard_new_chat", "reused_chat", "not_recorded"]
+    description: "Protocolo = temporary_new_chat (chat temporal nuevo por prompt). Cualquier otro valor es desviación y se describe en protocol_deviation; reused_chat invalida la ejecución."
+  - name: browser_mode
+    type: enum
+    required: true
+    allowed_values: ["normal", "private", "not_recorded"]
+    description: "Modo del navegador, solo informativo. El modo privado/incógnito NO es requisito del protocolo (lo sustituye el chat temporal) y por sí solo no desactiva la personalización de la cuenta."
+  - name: locale
+    type: enum
+    required: true
+    allowed_values: ["es-ES"]
+  - name: product_area
+    type: string
+    required: true
+    description: "Producto/journey del prompt (copiado de prompts.yaml)."
+  - name: intent
+    type: enum
+    required: true
+    allowed_values: ["branded_entity", "branded_product", "category", "comparison", "recommendation", "problem_how_to", "trust_evidence", "local"]
+    description: "Copiado de prompts.yaml. Definiciones en config/taxonomy.yaml."
+  - name: geo_pillar_primary
+    type: enum
+    required: true
+    allowed_values: ["entity", "extractability", "evidence", "consensus"]
+  - name: brand_mode
+    type: enum
+    required: true
+    allowed_values: ["branded", "non_branded", "competitor_named"]
+  - name: recommendation_eligible
+    type: enum
+    required: true
+    allowed_values: ["yes", "no"]
+    description: "Copiado de prompts.yaml con representation.config_to_csv_mapping (true → yes, false → no)."
+  - name: target_url_at_run
+    type: url_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Copia literal de prompts.yaml → target_url en el momento de la ejecución, solo si target_url_status_at_run = validated. En otro caso N/A. No se inventa ni se elige aquí."
+  - name: target_url_status_at_run
+    type: enum
+    required: true
+    allowed_values: ["validated", "pending_validation", "not_applicable"]
+    description: "Copia de prompts.yaml → target_url_status en el momento de la ejecución. 'not_applicable' es un estado del catálogo (el prompt no tiene URL objetivo por diseño), no un valor ausente."
+  # --- Estado de ejecución, captura y control de calidad ---
+  - name: execution_status
+    type: enum
+    required: true
+    allowed_values: ["completed", "failed", "incomplete"]
+    description: "completed = respuesta terminada y copiada íntegra. failed = error del motor, sin respuesta o no se pudo ejecutar. incomplete = respuesta truncada o copia parcial. Una ejecución failed/incomplete NUNCA es pérdida de visibilidad."
+  - name: run_validity
+    type: enum
+    required: true
+    allowed_values: ["valid", "partial", "invalid"]
+    description: "valid = protocolo cumplido y respuesta completa. partial = desviación menor documentada (cuenta como válida salvo que la métrica diga lo contrario). invalid = execution_status distinto de completed o desviación grave; se excluye de todos los denominadores."
+  - name: primary_run
+    type: enum
+    required: true
+    allowed_values: ["yes", "no"]
+    description: "C4. Ejecución que cuenta en las métricas para ese prompt en la ronda. Regla: entre las filas del mismo round_id y prompt_id con execution_status = completed y run_validity ∈ {valid, partial}, solo la de número de ejecución (nn) más bajo es 'yes'; el resto, y todas las fallidas o inválidas, 'no'. Evita elegir la respuesta que más guste. Las demás se informan aparte como variabilidad. El validador recalcula la regla."
+  - name: response_file
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Ruta relativa al proyecto del archivo con la respuesta original: data/responses/{round_id}/{run_id}.md, o {run_id}_v2.md, _v3.md... si el propietario corrigió la captura (el archivo anterior se conserva). N/A solo si execution_status = failed sin ningún texto que conservar."
+  - name: response_sha256
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "SHA-256 (hex, minúsculas) de los bytes de response_file completo (cabecera incluida). Garantiza que el archivo no ha cambiado. N/A si response_file = N/A."
+  - name: response_body_sha256
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "C4. SHA-256 del cuerpo normalizado de la respuesta (ver response_body). No depende de la cabecera ni de los saltos de línea, así que detecta la misma respuesta registrada dos veces. N/A si response_file = N/A."
+  - name: response_text
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Texto completo de la respuesta, idéntico (tras normalizar, ver response_body) al cuerpo de response_file. response_file es la fuente primaria; tools/record_row.py copia este campo desde el archivo. N/A si no hay respuesta (failed). Excel trunca celdas de más de 32 767 caracteres: no editar esta columna en Excel."
+  - name: extraction_status
+    type: enum
+    required: true
+    allowed_values: ["pending", "extracted", "not_applicable"]
+    description: "pending = la fila existe pero aún no se han extraído los campos de resultados. extracted = Claude ha aplicado methodology/extraction_protocol.md. not_applicable = ejecución failed o incomplete: no se extrae nada que cuente (C1)."
+  - name: qc_status
+    type: enum
+    required: true
+    allowed_values: ["pending", "passed", "failed", "needs_human_review"]
+    description: "Resultado del control de calidad (validador + revisión). passed = fila correctamente registrada y sin review_flags abiertos (también una fila invalid_run bien registrada). Solo las filas 'passed' entran en métricas, y además deben superar base_eligibility."
+  - name: record_version
+    type: integer
+    required: true
+    description: "C3. Versión de la fila: 1 al crearla y +1 en cada cambio posterior (extracción, corrección, decisión de QC...). Cada versión tiene su entrada en data/extraction_history.csv. La fila de run_log.csv es siempre la versión vigente."
+  - name: record_updated_at
+    type: datetime_utc
+    required: true
+    description: "C3. Fecha y hora UTC (YYYY-MM-DDTHH:MM:SSZ) de la versión vigente; coincide con recorded_at de su entrada de historial."
+  # --- Visibilidad de Client A ---
+  - name: mentioned_brand
+    type: enum
+    required: true
+    allowed_values: ["yes", "no", "unclear", "not_assessed"]
+    description: "yes si la respuesta nombra a Client A (o Client A) como entidad en el texto. Solo el nombre en una URL o en el título de una fuente no cuenta como mención."
+  - name: cited_brand_domain
+    type: enum
+    required: true
+    allowed_values: ["yes", "no", "unclear", "not_assessed"]
+    description: "yes si alguna fuente/cita visible apunta a un dominio de project.yaml → brand.owned_domains (o subdominio). no si se comprobó que ninguna lo hace (incluido el caso sin citas). unclear si la respuesta nombra como fuente un dominio propio de Client A sin URL copiable (p. ej. 'según client-a.example'); el motivo va en notes (C2)."
+  - name: brand_citation_without_mention
+    type: enum
+    required: true
+    allowed_values: ["yes", "no", "unclear", "not_assessed"]
+    description: "Observación independiente (A2). Derivado: yes si mentioned_brand = no y cited_brand_domain = yes; no si ambos están en {yes, no} y no se da esa combinación; unclear si alguno es unclear; not_assessed si alguno es not_assessed."
+  - name: brand_url_cited
+    type: multi_value
+    required: true
+    allowed_tokens: ["N/A", "not_assessed"]
+    description: "URL(s) de dominios propios de Client A citadas, exactamente como aparecen, separadas por ' | '. N/A si no hay ninguna URL de Client A citada."
+  - name: target_url_cited
+    type: enum
+    required: true
+    allowed_values: ["yes", "no", "unclear", "not_assessed", "N/A"]
+    description: "yes si alguna URL de cited_urls coincide con target_url_at_run tras aplicar url_normalization (ignora parámetros de seguimiento y fragmento, conserva los demás parámetros). no si ninguna coincide. unclear solo si la respuesta alude a la página sin URL copiable. N/A si target_url_status_at_run ≠ validated. El validador lo recalcula."
+  - name: brand_recommended
+    type: enum
+    required: true
+    allowed_values: ["yes", "no", "unclear", "not_assessed", "N/A"]
+    description: "yes solo si la respuesta recomienda Client A de forma explícita y relevante para la consulta. N/A si recommendation_eligible = no."
+  - name: brand_position
+    type: integer_or_token
+    required: true
+    allowed_tokens: ["N/A", "unclear", "not_assessed"]
+    description: "Posición de Client A (1, 2, 3...) solo si la respuesta establece un orden explícito o inequívoco (ranking, lista numerada o con orden declarado). N/A si Client A no aparece o la respuesta no ordena entidades. No se deduce del orden de aparición en prosa."
+  - name: brand_position_basis
+    type: enum
+    required: true
+    allowed_values: ["explicit_ranking", "ordered_list", "N/A", "not_assessed"]
+    description: "explicit_ranking = la respuesta declara un orden de preferencia ('la mejor opción es...', 'en primer lugar'). ordered_list = lista numerada de opciones. N/A si brand_position = N/A."
+  # --- Competidores y otras entidades (M4) ---
+  - name: competitors_mentioned
+    type: multi_value
+    required: true
+    allowed_tokens: ["N/A", "not_assessed", "unclear"]
+    description: "Competidores comerciales (config/taxonomy.yaml → entity_roles.commercial_competitor) nombrados en la respuesta, en orden de aparición, con nombre normalizado. N/A si se evaluó y no aparece ninguno. unclear si la(s) única(s) entidad(es) candidata(s) tienen condición de competidor dudosa; si hay al menos un competidor claro, se listan los claros y la duda va en notes. Reguladores, medios u otras organizaciones NO van aquí."
+  - name: competitors_recommended
+    type: multi_value
+    required: true
+    allowed_tokens: ["N/A", "not_assessed", "unclear"]
+    description: "Competidores comerciales recomendados explícitamente. Subconjunto de competitors_mentioned. Orden de recomendación si la respuesta lo establece; si no, orden de aparición (ver competitors_recommended_order). N/A si no se recomienda ninguno. unclear si la única recomendación candidata es implícita o dudosa (con el motivo en notes); se excluye del denominador."
+  - name: competitors_recommended_order
+    type: enum
+    required: true
+    allowed_values: ["explicit_ranking", "appearance_order", "N/A", "not_assessed"]
+    description: "Cómo está ordenada competitors_recommended. appearance_order no implica posición. N/A si competitors_recommended = N/A o unclear."
+  - name: other_entities_mentioned
+    type: multi_value
+    required: true
+    allowed_tokens: ["N/A", "not_assessed"]
+    description: "Entidades no competidoras nombradas, con su rol entre corchetes: 'Regulator A [regulator_public] | Expansión [media]'. Roles en config/taxonomy.yaml → entity_roles. N/A si no hay ninguna."
+  # --- Fuentes ---
+  - name: official_source_present
+    type: enum
+    required: true
+    allowed_values: ["yes", "no", "unclear", "not_assessed"]
+    description: "Derivado de source_types: yes si contiene al menos una fuente del grupo official (official_brand, official_competitor, regulator_public); si no, no. unclear solo si alguna fuente es 'unknown' o se nombra una fuente posiblemente oficial sin URL (motivo en notes). brand_group_other no es del grupo official (P2): una respuesta cuya única fuente es client-a-group.example da no y se informa aparte. Sin URLs citadas nunca puede ser yes (C5). El desglose por tipo se calcula desde source_types (ver scoring.yaml)."
+  - name: cited_domains
+    type: multi_value
+    required: true
+    allowed_tokens: ["N/A", "not_assessed"]
+    description: "Dominio de cada URL de cited_urls, sin 'www.', en el mismo orden (puede repetirse). N/A si la respuesta no muestra fuentes."
+  - name: cited_urls
+    type: multi_value
+    required: true
+    allowed_tokens: ["N/A", "not_assessed"]
+    description: "Todas las URLs visibles citadas, exactamente como aparecen en la respuesta original, separadas por ' | '. No inferir URLs que no aparezcan. N/A si no hay ninguna."
+  - name: source_types
+    type: multi_value
+    required: true
+    allowed_tokens: ["N/A", "not_assessed"]
+    item_allowed_values: ["official_brand", "official_competitor", "regulator_public", "media", "comparator", "review_site", "forum_ugc", "encyclopedia", "other_independent", "brand_group_other", "unknown"]
+    description: "Un tipo por URL, en el mismo orden que cited_urls (mismo número de elementos). Definiciones en config/taxonomy.yaml → source_types. official_brand ⇔ la URL está en brand.owned_domains; brand_group_other ⇔ la URL está en brand.group_domains (P2; el validador comprueba ambos)."
+  # --- Clasificación ---
+  - name: result_class
+    type: enum
+    required: true
+    allowed_values: ["invalid_run", "not_assessed", "needs_review", "unclear", "visibility_win", "partial", "citation_only", "visibility_loss"]
+    description: "Clasificación determinista de config/scoring.yaml → result_class_criteria. El validador la recalcula y debe coincidir."
+  # --- Exactitud de las afirmaciones (registro separado de la extracción) ---
+  - name: verifiable_claims_present
+    type: enum
+    required: true
+    allowed_values: ["yes", "no", "unclear", "not_assessed"]
+    description: "yes si la respuesta contiene afirmaciones sobre precios, requisitos, límites, plazos, promociones o regulación."
+  - name: claim_accuracy
+    type: enum
+    required: true
+    allowed_values: ["correct_verified", "partially_correct", "incorrect_verified", "unable_to_verify", "not_assessed", "N/A"]
+    description: "Consolidación de source_validation (methodology/claim_accuracy_protocol.md). La extracción la deja en not_assessed; nunca se deduce de la respuesta del modelo. N/A si verifiable_claims_present = no."
+  - name: freshness_risk
+    type: enum
+    required: true
+    allowed_values: ["low", "medium", "high", "not_assessed", "N/A"]
+    description: "Riesgo de desactualización (claim_accuracy_protocol.md). N/A si verifiable_claims_present = no."
+  # --- Capas de diagnóstico (B3) ---
+  - name: observation_summary
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Capa 1 (observación): descripción factual breve de lo que dice la respuesta respecto a Client A, competidores y fuentes. Sin interpretación."
+  - name: evidence_notes
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Capa 2 (evidencia): citas literales breves entre comillas y su localización en response_file que respaldan los campos clasificados."
+  - name: diagnosis_hypothesis
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Capa 3: hipótesis no confirmada que empieza por 'Hipótesis:'. N/A si no se formula ninguna."
+  - name: hypothesis_confidence
+    type: enum
+    required: true
+    allowed_values: ["low", "medium", "high", "N/A"]
+    description: "N/A si diagnosis_hypothesis = N/A."
+  - name: validation_needed
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Capa 4: comprobaciones para confirmar o descartar la hipótesis. N/A si no hay hipótesis."
+  - name: recommended_action
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A", "pending_validation"]
+    description: "Capa 5: acción solo si la evidencia la respalda; si no, pending_validation. N/A si no hay hipótesis."
+  - name: protocol_deviation
+    type: string
+    required: true
+    description: "'none' si se siguió el protocolo; en otro caso describir la desviación tal como la comunicó el propietario o se observó."
+  - name: review_flags
+    type: string_or_token
+    required: true
+    allowed_tokens: ["none"]
+    description: "Ambigüedades o datos que necesitan revisión humana, separados por ' | ' (p. ej. 'competidor no normalizado: X'). 'none' si no hay. Con qc_status = passed debe ser 'none' (C5): al resolver una duda, la explicación pasa a notes."
+  - name: notes
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Notas libres (motivo de unclear, contexto de la captura, re-ejecuciones). Para un duplicado revisado y legítimo: 'duplicado_revisado:<run_id>' (C4)."
+
+# Reglas entre campos. Una fila que incumple alguna recibe result_class = needs_review
+# y no puede tener qc_status = passed. Las aplica tools/validate_benchmark.py.
+cross_field_rules:
+  - id: CF01
+    description: "Una ejecución fallida o incompleta es inválida."
+    if: { field: execution_status, in: ["failed", "incomplete"] }
+    then: { field: run_validity, in: ["invalid"] }
+  - id: CF02
+    description: "chat reutilizado = ejecución inválida."
+    if: { field: chat_mode, in: ["reused_chat"] }
+    then: { field: run_validity, in: ["invalid"] }
+  - id: CF03
+    description: "Cita de Client A exige al menos una URL de Client A."
+    if: { field: cited_brand_domain, in: ["yes"] }
+    then: { field: brand_url_cited, is_list: true }
+  - id: CF04
+    description: "Sin cita de Client A no hay URL de Client A."
+    if: { field: cited_brand_domain, in: ["no"] }
+    then: { field: brand_url_cited, in: ["N/A"] }
+  - id: CF05
+    description: "Prompt no elegible para recomendación → brand_recommended = N/A."
+    if: { field: recommendation_eligible, in: ["no"] }
+    then: { field: brand_recommended, in: ["N/A"] }
+  - id: CF06
+    description: "Prompt elegible → brand_recommended no puede ser N/A."
+    if: { field: recommendation_eligible, in: ["yes"] }
+    then: { field: brand_recommended, not_in: ["N/A"] }
+  - id: CF07
+    description: "Client A no mencionado → no puede estar recomendado."
+    if: { field: mentioned_brand, in: ["no"] }
+    then: { field: brand_recommended, in: ["no", "N/A"] }
+  - id: CF08
+    description: "Client A no mencionado → sin posición."
+    if: { field: mentioned_brand, in: ["no"] }
+    then: { field: brand_position, in: ["N/A"] }
+  - id: CF09
+    description: "Posición numérica exige base explícita."
+    if: { field: brand_position, is_integer: true }
+    then: { field: brand_position_basis, in: ["explicit_ranking", "ordered_list"] }
+  - id: CF10
+    description: "Sin posición → base N/A."
+    if: { field: brand_position, in: ["N/A"] }
+    then: { field: brand_position_basis, in: ["N/A"] }
+  - id: CF11
+    description: "Sin URL objetivo validada → target_url_cited = N/A."
+    if: { field: target_url_status_at_run, in: ["pending_validation", "not_applicable"] }
+    then: { field: target_url_cited, in: ["N/A"] }
+  - id: CF12
+    description: "Sin URL objetivo validada → target_url_at_run = N/A."
+    if: { field: target_url_status_at_run, in: ["pending_validation", "not_applicable"] }
+    then: { field: target_url_at_run, in: ["N/A"] }
+  - id: CF13
+    description: "URL objetivo validada → hay URL registrada."
+    if: { field: target_url_status_at_run, in: ["validated"] }
+    then: { field: target_url_at_run, is_url: true }
+  - id: CF14
+    description: "URL objetivo validada → target_url_cited evaluable (no N/A)."
+    if: { field: target_url_status_at_run, in: ["validated"] }
+    then: { field: target_url_cited, not_in: ["N/A"] }
+  - id: CF15
+    description: "Sin afirmaciones verificables → exactitud N/A."
+    if: { field: verifiable_claims_present, in: ["no"] }
+    then: { field: claim_accuracy, in: ["N/A"] }
+  - id: CF16
+    description: "Sin afirmaciones verificables → frescura N/A."
+    if: { field: verifiable_claims_present, in: ["no"] }
+    then: { field: freshness_risk, in: ["N/A"] }
+  - id: CF17
+    description: "Con afirmaciones verificables → exactitud no puede ser N/A."
+    if: { field: verifiable_claims_present, in: ["yes"] }
+    then: { field: claim_accuracy, not_in: ["N/A"] }
+  - id: CF18
+    description: "Sin URLs citadas → sin dominios."
+    if: { field: cited_urls, in: ["N/A"] }
+    then: { field: cited_domains, in: ["N/A"] }
+  - id: CF19
+    description: "Sin URLs citadas → sin tipos de fuente."
+    if: { field: cited_urls, in: ["N/A"] }
+    then: { field: source_types, in: ["N/A"] }
+  - id: CF20
+    description: "Sin URLs citadas → no hay cita verificable de Client A: no, o unclear si la respuesta nombra una fuente de Client A sin URL (C2)."
+    if: { field: cited_urls, in: ["N/A"] }
+    then: { field: cited_brand_domain, in: ["no", "unclear"] }
+  - id: CF21
+    description: "Sin competidores mencionados → ninguno recomendado."
+    if: { field: competitors_mentioned, in: ["N/A"] }
+    then: { field: competitors_recommended, in: ["N/A"] }
+  - id: CF22
+    description: "Lista de recomendados exige indicar su orden."
+    if: { field: competitors_recommended, is_list: true }
+    then: { field: competitors_recommended_order, in: ["explicit_ranking", "appearance_order"] }
+  - id: CF23
+    description: "Sin recomendados → orden N/A."
+    if: { field: competitors_recommended, in: ["N/A"] }
+    then: { field: competitors_recommended_order, in: ["N/A"] }
+  - id: CF24
+    description: "Sin hipótesis → confianza N/A."
+    if: { field: diagnosis_hypothesis, in: ["N/A"] }
+    then: { field: hypothesis_confidence, in: ["N/A"] }
+  - id: CF25
+    description: "Sin respuesta guardada → sin hash."
+    if: { field: response_file, in: ["N/A"] }
+    then: { field: response_sha256, in: ["N/A"] }
+  - id: CF26
+    description: "Una ejecución completada conserva siempre la respuesta original."
+    if: { field: execution_status, in: ["completed"] }
+    then: { field: response_file, not_in: ["N/A"] }
+  - id: CF27
+    description: "Sin extracción no hay control de calidad superado."
+    if: { field: extraction_status, in: ["pending"] }
+    then: { field: qc_status, in: ["pending"] }
+  # --- C1. Ejecuciones fallidas o incompletas: nada observado cuenta ---
+  - id: CF28
+    description: "Ejecución fallida o incompleta → extracción no aplicable."
+    if: { field: execution_status, in: ["failed", "incomplete"] }
+    then: { field: extraction_status, in: ["not_applicable"] }
+  - id: CF29
+    description: "Extracción no aplicable solo en ejecuciones fallidas o incompletas."
+    if: { field: extraction_status, in: ["not_applicable"] }
+    then: { field: execution_status, in: ["failed", "incomplete"] }
+  - id: CF30
+    description: "Ejecución fallida o incompleta → mención no evaluada (lo observado va a observation_summary/notes)."
+    if: { field: execution_status, in: ["failed", "incomplete"] }
+    then: { field: mentioned_brand, in: ["not_assessed"] }
+  - id: CF31
+    description: "Ejecución fallida o incompleta → cita no evaluada."
+    if: { field: execution_status, in: ["failed", "incomplete"] }
+    then: { field: cited_brand_domain, in: ["not_assessed"] }
+  - id: CF32
+    description: "Extracción pendiente → mención no evaluada."
+    if: { field: extraction_status, in: ["pending"] }
+    then: { field: mentioned_brand, in: ["not_assessed"] }
+  - id: CF33
+    description: "Extracción pendiente → cita no evaluada."
+    if: { field: extraction_status, in: ["pending"] }
+    then: { field: cited_brand_domain, in: ["not_assessed"] }
+  # --- C4. Ejecución que cuenta ---
+  - id: CF34
+    description: "Una ejecución que no es completed nunca es la que cuenta."
+    if: { field: execution_status, in: ["failed", "incomplete"] }
+    then: { field: primary_run, in: ["no"] }
+  - id: CF35
+    description: "Una ejecución inválida nunca es la que cuenta."
+    if: { field: run_validity, in: ["invalid"] }
+    then: { field: primary_run, in: ["no"] }
+  - id: CF36
+    description: "Sin archivo de respuesta → sin hash de cuerpo."
+    if: { field: response_file, in: ["N/A"] }
+    then: { field: response_body_sha256, in: ["N/A"] }
+  # --- C5 y riesgo R2. Fuentes oficiales ---
+  - id: CF37
+    description: "Fuente oficial presente exige al menos una URL citada."
+    if: { field: official_source_present, in: ["yes"] }
+    then: { field: cited_urls, is_list: true }
+  - id: CF38
+    description: "Sin URLs citadas → fuente oficial no (o unclear si se nombra una fuente oficial sin URL)."
+    if: { field: cited_urls, in: ["N/A"] }
+    then: { field: official_source_present, in: ["no", "unclear"] }
+  # --- Riesgo R3. Competidores dudosos ---
+  - id: CF39
+    description: "Competidores mencionados dudosos → no puede haber lista de recomendados."
+    if: { field: competitors_mentioned, in: ["unclear"] }
+    then: { field: competitors_recommended, in: ["N/A", "unclear"] }
+  - id: CF40
+    description: "Recomendación de competidor dudosa → orden N/A."
+    if: { field: competitors_recommended, in: ["unclear"] }
+    then: { field: competitors_recommended_order, in: ["N/A"] }
+
+# Comprobaciones calculadas que no se expresan como si/entonces (también en el validador).
+# Nivel: error = bloquea qc_status = passed y las métricas; aviso = se informa y no bloquea.
+computed_checks:
+  - "brand_citation_without_mention coincide con su derivación (ver descripción del campo)."
+  - "result_class coincide con el recálculo de scoring.yaml → result_class_criteria."
+  - "source_types y cited_domains tienen el mismo número de elementos que cited_urls."
+  - "cada URL de brand_url_cited aparece en cited_urls; cited_brand_domain = yes ⇔ algún dominio de cited_domains pertenece a brand.owned_domains (cuando ambos se han evaluado)."
+  - "competitors_recommended ⊆ competitors_mentioned."
+  - "response_sha256 coincide con el archivo response_file; response_body_sha256 coincide con su cuerpo normalizado."
+  - "result_class = needs_review ⇒ qc_status ≠ passed."
+  - "C4 run_id único; formato de run_id, round_id, prompt_id, hashes y fechas (id_formats); run_id coherente con round_id y prompt_id; response_file = data/responses/{round_id}/{run_id}[_vN].md; la cabecera del archivo declara el mismo run_id, round_id y prompt_id."
+  - "C4 duplicados: el mismo response_file o response_sha256 en dos filas = error. El mismo response_body_sha256 en la misma ronda (mismo u otro prompt) = error (bloqueo explícito), salvo que notes contenga 'duplicado_revisado:<run_id>' de la otra fila, en cuyo caso es aviso; en rondas distintas = aviso. Nunca se elimina ninguna fila automáticamente."
+  - "C4 primary_run sigue la regla de su descripción (la ejecución válida de nn más bajo por round_id y prompt_id)."
+  - "C5 qc_status = passed ⇒ review_flags = none."
+  - "C5 official_source_present coincide con source_types (yes ⇔ hay algún tipo del grupo official; unclear solo sin tipo oficial). source_types = official_brand ⇔ la URL está en brand.owned_domains."
+  - "P2 source_types = brand_group_other ⇔ la URL está en brand.group_domains."
+  - "P1 engine_configuration: claves y valores de engine_configuration_keys y sus reglas."
+  - "C5 target_url_cited coincide con cited_urls tras url_normalization (yes ⇔ alguna URL coincide)."
+  - "C5 response_text coincide con el cuerpo normalizado de response_file."
+  - "C2 cualquier 'unclear' exige explicación en notes o review_flags."
+  - "C3 historial: cada fila tiene en data/extraction_history.csv una entrada por versión (1..record_version), la última idéntica a la fila vigente (salvo response_text); la cadena de hashes del historial es íntegra."
+
+# C3. Historial append-only de versiones de filas (data/extraction_history.csv).
+# Una entrada por cada versión de cada fila de run_log.csv. Nunca se edita ni se borra
+# una entrada: los errores se corrigen con una versión nueva. tools/record_row.py la escribe.
+extraction_history:
+  file: data/extraction_history.csv
+  snapshot_excludes: ["response_text"]   # el texto está en response_file y se ancla con response_body_sha256
+  entry_hash: "entry_sha256 = SHA-256 de los valores de todas las columnas anteriores a entry_sha256, en orden, unidos por el carácter U+001F y codificados en UTF-8."
+  chain: "prev_entry_sha256 = entry_sha256 de la entrada anterior del archivo (GENESIS en la primera). Editar o borrar una entrada rompe la cadena."
+  snapshot_format: "JSON con claves ordenadas, sin espacios (separadores ',' y ':'), UTF-8 sin escapar."
+extraction_history_columns:
+  - name: history_seq
+    type: integer
+    required: true
+    description: "Número de entrada, consecutivo desde 1."
+  - name: run_id
+    type: string
+    required: true
+  - name: record_version
+    type: integer
+    required: true
+    description: "Versión de la fila que registra esta entrada (1, 2, 3... sin huecos por run_id)."
+  - name: recorded_at
+    type: datetime_utc
+    required: true
+  - name: change_type
+    type: enum
+    required: true
+    allowed_values: ["created", "extraction", "correction", "reclassification", "qc_decision", "response_correction", "primary_run_update"]
+    description: "created = primera versión de la fila. extraction = extracción de una fila pending. correction = error de extracción corregido. reclassification = cambio por una decisión pendiente (p. ej. D4, D6) o de metodología. qc_decision = cambio de qc_status o review_flags. response_correction = nuevo response_file _vN aportado por el propietario. primary_run_update = cambio de primary_run por otra fila."
+  - name: reason
+    type: string
+    required: true
+    description: "Motivo del cambio en una frase."
+  - name: changed_fields
+    type: string
+    required: true
+    description: "Campos que cambian respecto a la versión anterior, separados por ' | '. 'all' en created."
+  - name: row_snapshot_json
+    type: string
+    required: true
+    description: "La fila completa en esa versión (sin response_text), en JSON canónico. Permite reconstruir cualquier extracción anterior."
+  - name: prev_entry_sha256
+    type: string
+    required: true
+  - name: entry_sha256
+    type: string
+    required: true
+
+source_validation_columns:
+  - name: validation_id
+    type: string
+    required: true
+    description: "ID único, p. ej. V-R01-0001."
+  - name: run_id
+    type: string
+    required: true
+    description: "run_id de la ejecución cuya afirmación se valida."
+  - name: claim_text
+    type: string
+    required: true
+    description: "Afirmación exacta evaluada, copiada de la respuesta original."
+  - name: claim_type
+    type: enum
+    required: true
+    allowed_values: ["price", "fee", "requirement_eligibility", "limit", "term", "promotion", "regulation", "product_feature", "entity_fact", "other"]
+  - name: source_url
+    type: string
+    required: true
+    description: "URL de la fuente EXTERNA consultada para comprobar la afirmación (no la respuesta del modelo)."
+  - name: source_type
+    type: enum
+    required: true
+    allowed_values: ["official_product_page", "official_legal_document", "official_regulator", "secondary_identifiable", "other"]
+    description: "Jerarquía en methodology/claim_accuracy_protocol.md."
+  - name: checked_date
+    type: date
+    required: true
+    description: "Fecha en que se comprobó la fuente (YYYY-MM-DD)."
+  - name: source_effective_date
+    type: date_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Fecha de vigencia/actualización indicada por la fuente. N/A si la fuente no la indica."
+  - name: validation_status
+    type: enum
+    required: true
+    allowed_values: ["correct_verified", "partially_correct", "incorrect_verified", "unable_to_verify", "outdated_source"]
+    description: "unable_to_verify ≠ incorrect_verified. outdated_source = la fuente consultada no está vigente."
+  - name: evidence_excerpt
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Extracto literal breve de la fuente que respalda el estado. N/A si unable_to_verify."
+  - name: review_notes
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+
+# P3 / M6 (aprobadas el 2026-10-25). Evaluación de calidad Q1-Q9, separada del run_log.
+# Una fila = un criterio evaluado en una ejecución. No copia campos del run_log: se une por run_id.
+# El texto original sigue solo en data/responses/ y en run_log.response_text; aquí solo se citan fragmentos.
+quality_review:
+  file: data/quality_review.csv
+  key: ["run_id", "criterion_id"]   # una evaluación por criterio y ejecución; review_id es único
+  rubric: "methodology/quality_rubric.md → Rúbrica de calidad Q1-Q9"
+  legal_claims_file: data/claims_matrix.csv   # fuente de LCnn y de su usabilidad
+  rules:
+    - "run_id existe en run_log.csv y es una ejecución evaluable: execution_status = completed, run_validity ≠ invalid y extraction_status = extracted."
+    - "criterion_id está en quality_criteria del prompt en prompts.yaml; si no, aviso (criterio fuera del diseño)."
+    - "evidence_quote ≠ N/A ⇒ aparece literalmente en response_text de la ejecución (espacios normalizados). cumple y parcial exigen evidence_quote; no_cumple exige evidence_quote o notes."
+    - "reference_ids: cada LCnn existe en legal_claims_file. Si alguna LCnn tiene usable_as_accuracy_criterion = no (p. ej. LC06 y LC07, unable_to_verify), result solo puede ser no_verificable o no_aplica."
+    - "owner_review = pending ⇔ owner_reviewed_at = N/A."
+quality_review_columns:
+  - name: review_id
+    type: string
+    required: true
+    description: "ID único QR-{round_id}-{nnnn}, p. ej. QR-R01-0001."
+  - name: run_id
+    type: string
+    required: true
+    description: "run_id de data/run_log.csv."
+  - name: criterion_id
+    type: enum
+    required: true
+    allowed_values: ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9"]
+  - name: result
+    type: enum
+    required: true
+    allowed_values: ["cumple", "parcial", "no_cumple", "no_aplica", "no_verificable"]
+    description: "no_verificable = la regla de referencia no está verificada (unable_to_verify) o no hay fuente; no es un incumplimiento."
+  - name: evidence_quote
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Fragmento literal de la respuesta original que justifica el resultado. N/A si el criterio se evalúa por ausencia (explicar en notes)."
+  - name: reference_ids
+    type: multi_value
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Referencias usadas para puntuar, separadas por ' | ': OSnn (official_sources.csv), LCnn (legal_claims_matrix.csv), CRnn (competitor_content_review.csv), SCnn (user_scenarios.csv), V-R01-nnnn (source_validation). N/A si no hace falta referencia."
+  - name: evaluator
+    type: enum
+    required: true
+    allowed_values: ["claude", "owner"]
+  - name: evaluated_at
+    type: datetime_utc
+    required: true
+  - name: owner_review
+    type: enum
+    required: true
+    allowed_values: ["pending", "confirmed", "changed"]
+    description: "Revisión del propietario. changed = el propietario cambió el resultado (se corrige la fila y se explica en notes)."
+  - name: owner_reviewed_at
+    type: date_or_token
+    required: true
+    allowed_tokens: ["N/A"]
+    description: "Fecha (YYYY-MM-DD) de la revisión del propietario; N/A si owner_review = pending."
+  - name: notes
+    type: string_or_token
+    required: true
+    allowed_tokens: ["N/A"]

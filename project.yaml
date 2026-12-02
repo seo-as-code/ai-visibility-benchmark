@@ -1,0 +1,125 @@
+# Configuración principal del proyecto AI Visibility Benchmark (EJEMPLO SINTÉTICO).
+# Marca ficticia "Client A" (client-a.example). Un proyecto real sustituye estos valores tras sus decisiones D1-D6.
+
+project_name: ai-visibility-benchmark
+version: "0.1.0"
+methodology_version: "0.3.1"
+created_at: "2026-12-01"
+project_status: setup_in_progress   # setup_in_progress | blocked_pending_product_scope | ready_to_run | running | analysis | closed
+ready_to_run: false        # no puede pasar a true mientras product_scope.status sea pending_confirmation
+
+brand:
+  name: Client A
+  legal_scope_note: "Marca ficticia de ejemplo. Solo contenido público."
+  market: Example market
+  domain: https://www.client-a.example/
+  owned_domains:            # dominios que cuentan como 'cited_brand_domain' (D6)
+    - client-a.example
+  group_domains:            # dominios del grupo que NO son dominio principal → source_type brand_group_other
+    - client-a-group.example              # web corporativa del grupo (ejemplo)
+    - client-a-research.example           # servicio de estudios (ejemplo)
+
+locale: es-ES
+
+engine:
+  name: ChatGPT Go
+  configuration_notes: "Definir y congelar antes de la primera ronda (D3): plan/modelo visible, búsqueda web, idioma de la interfaz, memoria e instrucciones personalizadas. Registrar solo lo comprobado; lo no comprobado = not_verified."
+  configuration_frozen: false     # solo el propietario lo pasa a true, tras comprobar la configuración real (D3)
+  frozen_configuration: null      # cadena engine_configuration congelada para la ronda (data_dictionary.yaml → engine_configuration_keys)
+  required_configuration:         # el validador exige que la configuración congelada lo cumpla
+    web_search_mode: forced       # búsqueda web activada en la muestra principal
+
+execution_mode: manual
+chat_mode: temporary_new_chat    # un chat temporal nuevo por prompt
+browser_mode: not_required       # el modo incógnito/privado NO es requisito; se registra si se usa
+one_new_chat_per_prompt: true
+automation_allowed: false        # sin scraping ni automatización del motor
+
+capture:
+  executed_by: owner
+  extracted_by: assistant
+  responses_dir: data/responses/          # data/responses/{round_id}/{run_id}.md
+  response_file_template: data/responses/_response_capture_template.md
+  extraction_protocol: methodology/extraction_protocol.md
+  register_tool: tools/record_row.py      # única vía para escribir filas: valida y añade historial
+  history_file: data/extraction_history.csv
+
+product_scope:
+  status: confirmed              # pending_confirmation | confirmed
+  name: "Seguridad de la cuenta de usuario (ejemplo)"   # copia de config/decisions.yaml → D1 (approved)
+  confirmed_at: "2026-12-01"
+  notes: "El detalle se registra en config/decisions.yaml → D1."
+
+prompt_design:
+  planned_prompt_count: 48
+  planned_groups: 6
+  planned_prompts_per_group: 8
+  count_is_provisional: true
+  taxonomy_status: draft          # draft | approved
+
+# Alias de primer nivel (B1). FUENTE CANÓNICA: prompt_design; el validador falla si difieren.
+planned_prompt_count: 48
+planned_groups: 6
+planned_prompts_per_group: 8
+
+data_sources:
+  ga4_available: false
+  gsc_available: false
+  internal_brand_data_available: false
+  model_api_used: false
+
+# Alias de primer nivel (B1). FUENTE CANÓNICA: data_sources; el validador falla si difieren.
+ga4_available: false
+internal_brand_data_available: false
+
+baseline_status: not_started   # not_started | in_progress | completed
+
+paths:
+  taxonomy: config/taxonomy.yaml
+  scoring: config/scoring.yaml
+  data_dictionary: config/data_dictionary.yaml
+  prompts: prompts/prompts.yaml
+  prompts_catalog: prompts/prompts_catalog_es.md
+  run_log_template: data/run_log_template.csv
+  run_log: data/run_log.csv
+  source_validation_template: data/source_validation_template.csv
+  execution_protocol: methodology/execution_protocol.md
+  metric_definitions: methodology/metric_definitions.md
+  diagnostic_framework: methodology/diagnostic_framework.md
+  claim_accuracy_protocol: methodology/claim_accuracy_protocol.md
+  quality_rubric: methodology/quality_rubric.md
+  extraction_protocol: methodology/extraction_protocol.md
+  responses_dir: data/responses/
+  response_capture_template: data/responses/_response_capture_template.md
+  validator: tools/validate_benchmark.py
+  record_row: tools/record_row.py
+  metrics: tools/compute_metrics.py
+  extraction_history: data/extraction_history.csv
+  decisions: config/decisions.yaml
+  entity_registry: config/entity_registry.yaml
+  claims_matrix: data/claims_matrix.csv
+  regression_tests: tests/test_benchmark.py
+  quality_review: data/quality_review.csv
+  changelog: CHANGELOG.md
+  reports_dir: reports/
+
+# Resumen de decisiones. FUENTE CANÓNICA del contenido: config/decisions.yaml (mantener el mismo status).
+pending_decisions:
+  - id: D1
+    topic: "Producto/journey inicial"
+    status: approved
+  - id: D2
+    topic: "Taxonomía de intenciones y reparto de prompts; recommendation_eligible prompt a prompt"
+    status: pending
+  - id: D3
+    topic: "Configuración exacta del motor de IA para la ronda 1"
+    status: pending
+  - id: D4
+    topic: "Lista de competidores de referencia (config/entity_registry.yaml)"
+    status: pending
+  - id: D5
+    topic: "URLs objetivo del sitio de la marca por prompt"
+    status: pending
+  - id: D6
+    topic: "Dominios propios de la marca"
+    status: pending

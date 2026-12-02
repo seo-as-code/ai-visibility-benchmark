@@ -1,0 +1,81 @@
+# Registro de entidades de referencia (decisión D4) — EJEMPLO SINTÉTICO.
+# Sirve para:
+#   1. Decidir y validar qué entidades son competidoras comerciales del producto/journey de D1.
+#   2. Normalizar nombres al extraer respuestas: competitors_mentioned, competitors_recommended y
+#      other_entities_mentioned usan canonical_name (los alias se resuelven a ese nombre).
+#
+# REGLAS
+# - Una entidad distinta de la marca NO es competidora por defecto. Solo cuenta como competidor la que tiene
+#   role = commercial_competitor Y validation_status = validated para el producto de D1.
+# - role usa config/taxonomy.yaml → entity_roles.
+# - Nunca se borra una entrada: se pasa a rejected o out_of_scope con el motivo.
+#
+# CAMPOS: entity_id (E-nnn), canonical_name, aliases, domains, role, role_detail, competitor_rationale,
+# competes_in, inclusion_source, source_checked_at, validation_status (candidate | proposed | validated |
+# rejected | out_of_scope), validated_by, validated_at, first_seen_in, notes.
+
+registry_version: "0.1.0"
+product_scope_ref: D1
+product_scope_status: approved
+
+entities:
+  - entity_id: E-001
+    canonical_name: Client A
+    aliases: []
+    domains: [client-a.example]
+    role: brand
+    role_detail: other
+    competitor_rationale: null
+    competes_in: []
+    inclusion_source: "marca del proyecto (ejemplo)"
+    source_checked_at: null
+    validation_status: validated
+    validated_by: project_owner
+    validated_at: "2026-12-01"
+    first_seen_in: owner
+    notes: "Marca ficticia."
+  - entity_id: E-002
+    canonical_name: Competitor B
+    aliases: []
+    domains: [competitor-b.example]
+    role: commercial_competitor
+    role_detail: other
+    competitor_rationale: "ofrece un servicio equivalente (ejemplo)"
+    competes_in: ["Seguridad de la cuenta de usuario (ejemplo)"]
+    inclusion_source: "ejemplo sintético"
+    source_checked_at: null
+    validation_status: candidate
+    validated_by: null
+    validated_at: null
+    first_seen_in: owner
+    notes: "Entidad ficticia."
+  - entity_id: E-003
+    canonical_name: Competitor C
+    aliases: []
+    domains: [competitor-c.example]
+    role: commercial_competitor
+    role_detail: other
+    competitor_rationale: "ofrece un servicio equivalente (ejemplo)"
+    competes_in: ["Seguridad de la cuenta de usuario (ejemplo)"]
+    inclusion_source: "ejemplo sintético"
+    source_checked_at: null
+    validation_status: candidate
+    validated_by: null
+    validated_at: null
+    first_seen_in: owner
+    notes: "Entidad ficticia."
+  - entity_id: E-004
+    canonical_name: Regulator A
+    aliases: []
+    domains: [regulator-a.example]
+    role: regulator_public
+    role_detail: regulator
+    competitor_rationale: null
+    competes_in: []
+    inclusion_source: "ejemplo sintético"
+    source_checked_at: null
+    validation_status: candidate
+    validated_by: null
+    validated_at: null
+    first_seen_in: owner
+    notes: "Organismo ficticio; nunca es competidor."

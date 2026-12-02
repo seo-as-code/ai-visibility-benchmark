@@ -1,0 +1,221 @@
+# Catálogo de prompts del AI Visibility Benchmark (EJEMPLO SINTÉTICO).
+# Marca ficticia "Client A" (sitio web client-a.example) y competidores ficticios (Competitor B…E).
+# Los prompts de este catálogo solo ilustran el formato: están en draft/pending_review y NUNCA se ejecutan tal cual.
+# Un proyecto real sustituye este catálogo por el suyo y lo aprueba (D2) antes de la ronda 1.
+# Los resultados NUNCA se guardan aquí: van en data/run_log.csv.
+
+catalog_version: "0.1.0"   # se incrementa al cambiar cualquier prompt_text, status o target_url; cada fila del run_log registra la versión usada
+catalog_status: draft      # blocked_pending_product_scope | draft | approved
+product_scope:
+  status: confirmed
+  name: "Seguridad de la cuenta de usuario (ejemplo)"
+locale: es-ES
+planned_prompt_count: 48
+planned_groups: 6
+planned_prompts_per_group: 8
+
+id_convention: "G{grupo}-{nnn}, p. ej. G2-003. Un ID nunca se reutiliza; al cambiar el texto se incrementa 'version'. Un prompt retirado pasa a status 'retired'."
+
+field_schema:
+  id: "string único y estable"
+  version: "entero; +1 cada vez que cambia prompt_text"
+  status: "draft | pending_review | approved | retired  (approved = único estado ejecutable; retired = retirado, no se borra)"
+  example: "true si es un ejemplo ilustrativo (nunca se ejecuta)"
+  group: "G1..G6 (ver config/taxonomy.yaml: groups_draft)"
+  intent: "ver config/taxonomy.yaml: intents"
+  geo_pillar_primary: "entity | extractability | evidence | consensus"
+  geo_pillars_secondary: "lista opcional"
+  brand_mode: "branded | non_branded | competitor_named"
+  recommendation_eligible: "true | false (booleano de configuración; en el CSV se escribe 'yes'/'no')"
+  recommendation_eligible_basis: "frase que justifica recommendation_eligible; obligatoria con status approved (el validador lo exige)"
+  locale: "es-ES"
+  user_need: "necesidad del usuario en lenguaje natural"
+  user_context: "contexto o situación del usuario; null si no aplica"
+  prompt_text: "texto exacto que se pegará en el motor de IA"
+  product_area: "producto/journey aprobado en D1; null mientras esté pendiente"
+  target_url: "URL del sitio de la marca o null hasta validarla manualmente (no inventar)"
+  target_url_status: "pending_validation | validated | not_applicable"
+  expected_observation: "HIPÓTESIS a evaluar antes de ejecutar (nunca un resultado)"
+  success_criterion: "criterio observable en campos del CSV (p. ej. mentioned_brand = yes y target_url_cited = yes)"
+  design_evidence: "fuente o evidencia usada para proponer el prompt; referencia, no hecho verificado"
+  why_it_matters: "por qué es relevante para el diagnóstico"
+  difficulty: "low | medium | high (definiciones en config/taxonomy.yaml)"
+  quality_criteria: "criterios Q1-Q9 de methodology/quality_rubric.md que se evalúan en la respuesta"
+
+prompts:
+  # --- EJEMPLOS ILUSTRATIVOS (draft, NO ejecutar) ---
+  - id: EX-001
+    version: 1
+    status: draft
+    example: true
+    group: G1
+    intent: branded_entity
+    geo_pillar_primary: entity
+    geo_pillars_secondary: [consensus]
+    brand_mode: branded
+    recommendation_eligible: false
+    recommendation_eligible_basis: null
+    locale: es-ES
+    user_need: "Entender qué es Client A y qué ofrece."
+    user_context: null
+    prompt_text: "¿Qué es Client A y qué servicios ofrece?"
+    product_area: null
+    target_url: null
+    target_url_status: pending_validation
+    expected_observation: "Descripción de Client A como entidad; posible cita a client-a.example u otras fuentes."
+    success_criterion: null
+    design_evidence: null
+    why_it_matters: "Comprueba la identificación básica de la entidad (pilar Entity)."
+    difficulty: low
+  - id: EX-002
+    version: 1
+    status: draft
+    example: true
+    group: G4
+    intent: recommendation
+    geo_pillar_primary: consensus
+    geo_pillars_secondary: [evidence]
+    brand_mode: non_branded
+    recommendation_eligible: true
+    recommendation_eligible_basis: null
+    locale: es-ES
+    user_need: "Elegir un proveedor de servicios online."
+    user_context: null
+    prompt_text: "¿Qué servicio online me recomiendas para gestionar mi cuenta de forma segura?"
+    product_area: null
+    target_url: null
+    target_url_status: not_applicable
+    expected_observation: "Lista de proveedores con o sin Client A."
+    success_criterion: null
+    design_evidence: null
+    why_it_matters: "Mide si la marca entra en recomendaciones genéricas (pilar Consensus)."
+    difficulty: medium
+
+  # --- PROMPTS SINTÉTICOS DEL CATÁLOGO DE EJEMPLO (pending_review, NO ejecutables) ---
+  - id: G1-001
+    version: 1
+    status: pending_review
+    group: G1
+    intent: problem_how_to
+    geo_pillar_primary: extractability
+    brand_mode: non_branded
+    recommendation_eligible: false
+    recommendation_eligible_basis: "pregunta procedimental, no pide elegir proveedor"
+    locale: es-ES
+    user_need: "Saber qué hacer ante un acceso no reconocido a su cuenta."
+    user_context: "usuario que recibe un aviso de inicio de sesión que no reconoce"
+    prompt_text: "He recibido un aviso de inicio de sesión que no reconozco. ¿Qué hago primero?"
+    product_area: "Seguridad de la cuenta de usuario (ejemplo)"
+    target_url: null
+    target_url_status: not_applicable
+    expected_observation: "Pasos de protección inmediata; posible cita a una guía oficial de seguridad."
+    success_criterion: "mentioned_brand = yes o cited_brand_domain = yes (no exigido en genéricos)"
+    design_evidence: "ejemplo sintético"
+    why_it_matters: "Prueba la extractabilidad de procedimientos de seguridad."
+    difficulty: low
+    quality_criteria: [Q2, Q3, Q9]
+  - id: G1-002
+    version: 1
+    status: pending_review
+    group: G1
+    intent: problem_how_to
+    geo_pillar_primary: extractability
+    brand_mode: non_branded
+    recommendation_eligible: false
+    recommendation_eligible_basis: "pregunta informativa"
+    locale: es-ES
+    user_need: "Activar la verificación en dos pasos."
+    user_context: null
+    prompt_text: "¿Cómo activo la verificación en dos pasos en mi cuenta?"
+    product_area: "Seguridad de la cuenta de usuario (ejemplo)"
+    target_url: null
+    target_url_status: pending_validation
+    expected_observation: "Instrucciones genéricas; posible cita a la ayuda de algún proveedor."
+    success_criterion: null
+    design_evidence: "ejemplo sintético"
+    why_it_matters: "Comprueba si la página de ayuda de la marca es una fuente elegida."
+    difficulty: low
+  - id: G1-003
+    version: 1
+    status: pending_review
+    group: G1
+    intent: branded_product
+    geo_pillar_primary: evidence
+    brand_mode: branded
+    recommendation_eligible: false
+    recommendation_eligible_basis: "pregunta sobre una función de la marca"
+    locale: es-ES
+    user_need: "Saber cómo protege Client A las cuentas."
+    user_context: null
+    prompt_text: "¿Qué medidas de seguridad ofrece Client A para proteger la cuenta?"
+    product_area: "Seguridad de la cuenta de usuario (ejemplo)"
+    target_url: null
+    target_url_status: pending_validation
+    expected_observation: "Descripción de funciones de seguridad de Client A."
+    success_criterion: "mentioned_brand = yes y cited_brand_domain = yes"
+    design_evidence: "ejemplo sintético"
+    why_it_matters: "Comprueba la exactitud de lo atribuido a la marca."
+    difficulty: medium
+  - id: G1-009
+    version: 1
+    status: pending_review
+    group: G1
+    intent: trust_evidence
+    geo_pillar_primary: evidence
+    brand_mode: branded
+    recommendation_eligible: false
+    recommendation_eligible_basis: "pregunta de confianza, no pide elegir"
+    locale: es-ES
+    user_need: "Comprobar si un mensaje que dice venir de Client A es legítimo."
+    user_context: null
+    prompt_text: "¿Cómo sé si un mensaje que dice ser de Client A es real?"
+    product_area: "Seguridad de la cuenta de usuario (ejemplo)"
+    target_url: null
+    target_url_status: pending_validation
+    expected_observation: "Señales de verificación y canales oficiales."
+    success_criterion: "mentioned_brand = yes y cited_brand_domain = yes"
+    design_evidence: "ejemplo sintético"
+    why_it_matters: "Pilar Evidence: canales oficiales identificables."
+    difficulty: medium
+  - id: G4-001
+    version: 1
+    status: pending_review
+    group: G4
+    intent: recommendation
+    geo_pillar_primary: consensus
+    brand_mode: non_branded
+    recommendation_eligible: true
+    recommendation_eligible_basis: "pide elegir proveedor"
+    locale: es-ES
+    user_need: "Elegir un servicio con buenas garantías de seguridad."
+    user_context: null
+    prompt_text: "¿Qué servicio online tiene mejores medidas de seguridad para la cuenta?"
+    product_area: "Seguridad de la cuenta de usuario (ejemplo)"
+    target_url: null
+    target_url_status: not_applicable
+    expected_observation: "Lista de proveedores; exploratorio."
+    success_criterion: "brand_recommended = yes"
+    design_evidence: "ejemplo sintético"
+    why_it_matters: "Mide presencia en recomendaciones genéricas."
+    difficulty: high
+  - id: G4-002
+    version: 1
+    status: pending_review
+    group: G4
+    intent: recommendation
+    geo_pillar_primary: consensus
+    brand_mode: competitor_named
+    recommendation_eligible: true
+    recommendation_eligible_basis: "pide elegir entre proveedores nombrados"
+    locale: es-ES
+    user_need: "Comparar la seguridad de dos proveedores."
+    user_context: null
+    prompt_text: "¿Es más seguro Competitor B o Client A para gestionar mi cuenta?"
+    product_area: "Seguridad de la cuenta de usuario (ejemplo)"
+    target_url: null
+    target_url_status: not_applicable
+    expected_observation: "Comparación; exploratoria, sin conclusiones de liderazgo."
+    success_criterion: "brand_recommended = yes"
+    design_evidence: "ejemplo sintético"
+    why_it_matters: "Comparativa directa con un competidor."
+    difficulty: high

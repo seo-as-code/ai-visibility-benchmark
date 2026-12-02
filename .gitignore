@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.venv/
+# Real measurement data never goes into this repository
+data/responses/R*/
+data/*_export*.csv
+.env
